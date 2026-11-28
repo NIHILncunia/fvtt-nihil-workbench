@@ -35,6 +35,7 @@ import { ActorDraftStore, readActorControls } from './actor-drafts.mjs';
 import { editEffect } from './effect-workbench-app.mjs';
 import { editOwnership } from './ownership-workbench-app.mjs';
 import { requireWriteResult } from './write-result.mjs';
+import { placedTokenImageChange, syncPlacedTokenImages } from './placed-tokens.mjs';
 import { lockWorkbenchControls } from './save-state.mjs';
 import { editDocument, editToken } from './document-workbench-app.mjs';
 import { copyItemToActor, createFolderInWorkbench, itemTypeChoices, openItemLibrary } from './item-library.mjs';
@@ -563,6 +564,19 @@ function getActorWorkbenchClass() {
       return true;
     }
 
+    // 장면에 놓인 토큰 이미지도 맞춘다. 실패해도 액터 저장은 이미 끝났으니 경고만 띄운다.
+    async syncPlacedTokens(change) {
+      if (!change) return 0;
+      try {
+        const count = await syncPlacedTokenImages(change);
+        if (count) globalThis.ui?.notifications?.info?.(`장면에 놓인 토큰 ${count}개의 이미지도 바꿨습니다.`);
+        return count;
+      } catch (error) {
+        globalThis.ui?.notifications?.warn?.(`장면에 놓인 토큰 이미지를 바꾸지 못했습니다: ${error.message}`);
+        return 0;
+      }
+    }
+
     async saveActorDraft(actor) {
       if (this.savingActor) return false;
       if (!this.canManageActor() || this.actorCollection?.get?.(actor.id) !== actor) {
@@ -583,7 +597,12 @@ function getActorWorkbenchClass() {
         )) return false;
         if (!Object.keys(update).length) return true;
         if (actor.pack) requirePackDocument(actor);
+        const tokenImageChange = placedTokenImageChange(
+          actor,
+          update,
+        );
         requireWriteResult(await actor.update(update), '액터 저장');
+        await this.syncPlacedTokens(tokenImageChange);
         this.drafts.records.delete(actor.id);
         this.initialControls = {};
         return true;
@@ -944,7 +963,14 @@ function getActorWorkbenchClass() {
             actor,
             readActorEditForm(this.form)
           );
-          if (Object.keys(update).length) requireWriteResult(await actor.update(update), '액터 저장');
+          if (Object.keys(update).length) {
+            const tokenImageChange = placedTokenImageChange(
+              actor,
+              update,
+            );
+            requireWriteResult(await actor.update(update), '액터 저장');
+            await this.syncPlacedTokens(tokenImageChange);
+          }
         } else if (!await this.saveActorDraft(actor)) return;
         globalThis.ui?.notifications?.info?.(`${actor.name} 변경 사항을 저장했습니다.`);
         await this.render({ force: true });

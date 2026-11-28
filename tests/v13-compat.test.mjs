@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, test } from 'node:test';
@@ -823,6 +823,33 @@ test(
       } finally {
         await database.close();
       }
+      // 다시 빌드하면 코드의 낡은 파일은 지우고, 데이터가 같은 팩은 건드리지 않는다.
+      const stale = path.join(
+        output,
+        'scripts',
+        'stale-file.mjs',
+      );
+      const marker = path.join(
+        packed,
+        'foundry-opened.marker',
+      );
+      await writeFile(
+        stale,
+        '',
+      );
+      await writeFile(
+        marker,
+        '',
+      );
+      await buildV13({ outputRoot: temp });
+      await assert.rejects(readFile(stale));
+      assert.equal(
+        await readFile(
+          marker,
+          'utf8',
+        ),
+        '',
+      );
       const next = createV13Manifest(
         { ...rootManifest, version: '1.2.3' },
         { tag: 'v1.2.3' },
