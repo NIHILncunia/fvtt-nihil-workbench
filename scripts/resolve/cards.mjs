@@ -436,16 +436,23 @@ export async function selectPcs() {
         const selected = new Set(Array.from(dialog.element.querySelectorAll('[name="pc"]:checked')).map(input => {
           return input.value;
         }));
-        return actors.filter(actor => {
-          return selected.has(actor.uuid);
-        });
+        return {
+          value: actors.filter(actor => {
+            return selected.has(actor.uuid);
+          })
+        };
       }
     }, {
       action: 'cancel',
       label: '취소',
-      callback: () => null
+      // null을 돌려주면 DialogV2가 'cancel' 글자를 결과로 준다.
+      callback: () => ({
+        value: null
+      })
     } ],
     close: () => null
+  }).then(result => {
+    return result && typeof result === 'object' && 'value' in result ? result.value : null;
   });
 }
 

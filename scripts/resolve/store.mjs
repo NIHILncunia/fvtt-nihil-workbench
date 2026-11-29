@@ -24,10 +24,15 @@ export function statusId(name) {
 }
 
 export function storedResolve(actor) {
-  return structuredClone(actor?.getFlag?.(
+  const stored = structuredClone(actor?.getFlag?.(
     MODULE_ID,
     'resolve'
   ) ?? {});
+  // v0.9.10 이전에는 설정 창의 「취소」가 'cancel' 글자를 settings로 저장했다. 객체가 아니면 없는 것으로 읽는다.
+  if (stored.settings != null && (typeof stored.settings !== 'object' || Array.isArray(stored.settings))) {
+    delete stored.settings;
+  }
+  return stored;
 }
 
 export function scenePeers(actor) {

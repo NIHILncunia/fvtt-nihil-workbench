@@ -145,7 +145,34 @@ export async function rollResolveSave(
   };
 }
 
+/**
+ * dnd5e NPC 시트 편집 모드의 능력치 칸은 저장값이 없으면 안내 글자 10을 띄운다.
+ * 투지·의지는 아직 저장하지 않은 NPC가 많고 실제 값은 0이라, 안내 글자를 실제 값으로 바꾼다(저장은 하지 않음).
+ */
+export function fixResolveAbilityPlaceholders(
+  app,
+  html,
+) {
+  const actor = app?.actor ?? app?.document;
+  if (actor?.type !== 'npc') return 0;
+  const root = html?.querySelector ? html : html?.[0];
+  let fixed = 0;
+  for (const key of KEYS) {
+    const input = root?.querySelector?.(`input[name="system.abilities.${key}.value"]`);
+    if (!input || input.value !== '') continue;
+    input.placeholder = String(actor.system?.abilities?.[key]?.value ?? 0);
+    fixed += 1;
+  }
+  return fixed;
+}
+
 export function registerResolveAbilityHooks(hooks = globalThis.Hooks) {
+  for (const hook of ['renderActorSheetV2', 'renderActorSheet']) {
+    hooks.on(
+      hook,
+      fixResolveAbilityPlaceholders,
+    );
+  }
   registerResolveAbilities();
   patchNonNpcAbilities();
   // custom-dnd5e는 init 중 설정값으로 능력치 목록을 다시 만들 수 있어, 그 뒤에도 다시 더한다.

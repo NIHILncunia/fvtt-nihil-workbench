@@ -267,7 +267,13 @@ test(
       preventDefault() {},
       stopPropagation() {}
     };
-    foundry.applications.api.DialogV2.wait = async () => null;
+    // Foundry DialogV2처럼 버튼 함수를 부르고, null이면 버튼 이름을 돌려준다.
+    const pressDialog = (index, checked) => async options => {
+      const pressed = options.buttons[index];
+      const element = { querySelectorAll: () => checked.map(entry => ({ value: entry.uuid })) };
+      return (await pressed.callback?.({}, {}, { element })) ?? pressed.action;
+    };
+    foundry.applications.api.DialogV2.wait = pressDialog(1, []);
     await click(event);
     assert.equal(
       pcStress(pc).value,
@@ -277,7 +283,7 @@ test(
       button.disabled,
       false
     );
-    foundry.applications.api.DialogV2.wait = async () => [ pc ];
+    foundry.applications.api.DialogV2.wait = pressDialog(0, [ pc ]);
     await click(event);
     assert.equal(
       pcStress(pc).value,

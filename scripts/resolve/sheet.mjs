@@ -40,6 +40,8 @@ function dialog(
   callback,
   label = '적용'
 ) {
+  // DialogV2는 버튼 함수가 null을 돌려주면 버튼 이름('apply'·'cancel')을 결과로 준다.
+  // 그대로 받으면 취소가 'cancel' 설정으로 저장되거나 회복이 실행되므로 상자에 담아 풀어낸다.
   return globalThis.foundry.applications.api.DialogV2.wait({
     window: {
       title: title
@@ -52,14 +54,22 @@ function dialog(
         _event,
         _button,
         app
-      ) => callback(app.element)
+      ) => ({
+        value: callback(app.element) ?? null
+      })
     }, {
       action: 'cancel',
       label: '취소',
-      callback: () => null
+      callback: () => ({
+        value: null
+      })
     } ],
     close: () => null
-  });
+  }).then(unwrapDialogResult);
+}
+
+export function unwrapDialogResult(result) {
+  return result && typeof result === 'object' && 'value' in result ? result.value : null;
 }
 
 export async function configureResolve(input) {
