@@ -1,4 +1,8 @@
 import {
+  postNarration
+} from '../narration/narration.mjs';
+
+import {
   TABLES
 } from './tables.mjs';
 
@@ -114,6 +118,12 @@ export async function runCardAction(
     selected,
     action.amount
   );
+  if (action.kind === 'narration') {
+    const item = actor.items?.get?.(action.itemId);
+    if (!item) return false;
+    await postNarration(item);
+    return true;
+  }
   return serial(
     actor.uuid,
     async () => {

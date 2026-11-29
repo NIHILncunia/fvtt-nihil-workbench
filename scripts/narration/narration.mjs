@@ -54,35 +54,60 @@ async function enrich(
   }
 }
 
+function normalizeKey(text) {
+  return String(text ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/** 그 액터의 (묘사) 피트 중 상황 이름이 keys 중 하나와 같은 첫 피트(앞 key가 먼저). */
+export function findNarration(
+  items,
+  keys,
+) {
+  const narrations = Array.from(items ?? []).filter(isNarrationItem);
+  for (const key of keys) {
+    const found = narrations.find((item) => normalizeKey(narrationTitle(item)) === normalizeKey(key));
+    if (found) return found;
+  }
+  return null;
+}
+
+/** (묘사) 피트 본문을 나레이션 블록으로 모두에게 올린다. 링크·인라인 굴림은 enrichHTML로 살린다. */
+export async function postNarration(
+  item,
+  speaker = null,
+) {
+  const content = narrationHtml(await enrich(
+    item.system?.description?.value ?? '',
+    item,
+  ));
+  const ChatMessage = globalThis.ChatMessage?.implementation ?? globalThis.ChatMessage;
+  return ChatMessage.create({
+    content,
+    speaker: speaker ?? ChatMessage.getSpeaker?.({ actor: item.actor, token: item.actor?.token }),
+    flags: {
+      [MODULE_ID]: {
+        narration: {
+          itemUuid: item.uuid,
+          title: narrationTitle(item),
+        },
+      },
+    },
+  });
+}
+
 /**
- * dnd5e.preDisplayCard: (묘사) 피트면 카드 내용을 나레이션 블록으로 바꾸고 굴림 공개 설정과 상관없이 모두에게 보인다.
- * 본문 HTML은 enrichHTML로 링크·인라인 굴림을 살린 뒤 그대로 넣는다. 카드를 만들기 전에 바꿔야 하므로 비동기로 다시 만든다.
+ * dnd5e.preDisplayCard: (묘사) 피트면 아이템 카드를 막고 본문을 나레이션 블록으로 모두에게 보인다
+ * (굴림 공개 설정과 상관없음). 훅은 동기라 막은 뒤 따로 만든다.
  */
 export function handleNarrationCard(
   item,
   messageConfig,
 ) {
   if (!isNarrationItem(item) || messageConfig?.create === false) return true;
-  const html = item.system?.description?.value ?? '';
-  void (async () => {
-    const content = narrationHtml(await enrich(
-      html,
-      item,
-    ));
-    const ChatMessage = globalThis.ChatMessage?.implementation ?? globalThis.ChatMessage;
-    await ChatMessage.create({
-      content,
-      speaker: messageConfig?.data?.speaker ?? ChatMessage.getSpeaker?.({ actor: item.actor }),
-      flags: {
-        [MODULE_ID]: {
-          narration: {
-            itemUuid: item.uuid,
-            title: narrationTitle(item),
-          },
-        },
-      },
-    });
-  })().catch((error) => {
+  postNarration(
+    item,
+    messageConfig?.data?.speaker ?? null,
+  ).catch((error) => {
     console.error(error);
     globalThis.ui?.notifications?.error(`나레이션을 올리지 못했습니다: ${error.message}`);
   });

@@ -1,5 +1,5 @@
 // 단계마다 보이는 모습(2026-11-29 마스터 확정): 칸 수를 말하지 않고, 단계가 바뀔 때 한 번 축마다 다르게 묘사한다.
-// 그 적의 `(징후) 이름` 피트가 있으면 그 문구를, 없으면 종류별 기본 묘사를 GM 카드로 띄운다.
+// 그 상황의 `(묘사) 투지 흔들림` 같은 피트가 있으면 GM 카드에 공개 단추를, 없으면 종류별 기본 묘사를 참고로 띄운다.
 
 export const TELL_STAGES = Object.freeze([ '동요', '흔들림', '다잡음' ]);
 
@@ -39,43 +39,21 @@ export const DEFAULT_TELLS = Object.freeze({
   }
 });
 
-/**
- * `(징후)` 피트 본문에서 줄마다 「투지 동요: …」, 「의지 흔들림: …」, 「다잡음: …」을 읽는다.
- * 적지 않은 줄은 기본 묘사를 쓴다.
- */
-export function parseTellText(text = '') {
-  const tells = {
-    투지: {},
-    의지: {},
-    다잡음: null
-  };
-  for (const raw of String(text).split('\n')) {
-    const line = raw.replace(/^\s*>\s?/, '').replace(/\*\*/g, '').replace(/^[-*•]\s*/, '').trim();
-    const axisLine = line.match(/^(투지|의지)\s*(동요|흔들림)\s*[:：]\s*(.+)$/);
-    if (axisLine) {
-      tells[axisLine[1]][axisLine[2]] = axisLine[3].trim();
-      continue;
-    }
-    const steady = line.match(/^(?:다시\s*)?다잡음\s*[:：]\s*(.+)$/);
-    if (steady) tells.다잡음 = steady[1].trim();
-  }
-  return tells;
+/** 단계가 바뀔 때 띄울 (묘사) 피트의 상황 이름 후보(앞이 먼저). */
+export function tellNarrationKeys(
+  axis,
+  stageName
+) {
+  return stageName === '다잡음' ? [ `${axis} 다잡음`, '다잡음' ] : [ `${axis} ${stageName}` ];
 }
 
-/** 그 적의 그 축·단계 묘사와 출처(피트 이름 또는 기본 종류)를 돌려준다. */
+/** 그 적의 종류에 맞는 기본 묘사(그 상황의 (묘사) 피트가 없을 때 진행자에게 보이는 참고 문구). */
 export function tellFor(
   profile,
   axis,
   stageName
 ) {
   const kind = DEFAULT_TELLS[profile?.kind] ? profile.kind : '사람';
-  const feat = profile?.reactions?.징후;
-  const parsed = feat ? parseTellText(feat.text) : null;
-  const fromFeat = stageName === '다잡음' ? parsed?.다잡음 : parsed?.[axis]?.[stageName];
-  if (fromFeat) return {
-    text: fromFeat,
-    source: feat.name
-  };
   return {
     text: stageName === '다잡음' ? DEFAULT_TELLS[kind].다잡음 : DEFAULT_TELLS[kind][axis]?.[stageName] ?? '',
     source: `기본 묘사(${kind})`

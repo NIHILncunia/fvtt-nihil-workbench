@@ -7,8 +7,39 @@ import {
 } from './parser.mjs';
 
 import {
-  tellFor
+  tellFor,
+  tellNarrationKeys
 } from './tells.mjs';
+
+import {
+  findNarration,
+  narrationTitle
+} from '../narration/narration.mjs';
+
+/** 카드 사건마다 찾을 (묘사) 피트의 상황 이름(앞이 먼저). */
+export function narrationKeys(event) {
+  switch (event?.kind) {
+    case '징후':
+    return tellNarrationKeys(
+      event.axis,
+      event.stage
+    );
+    case '꺾임':
+    return [ `${event.axis} 꺾임` ];
+    // 투지가 흔들림에 들어서며 버팀이 뜨면 보이는 모습 카드가 생략되므로, 버팀 묘사가 없으면 투지 흔들림 묘사를 단다.
+    case '버팀':
+    return [ '버팀', '투지 흔들림' ];
+    case '무너짐':
+    case '폭주':
+    case '붕괴':
+    case '페이즈 전환':
+    return [ event.kind ];
+    case '각성 적용':
+    return [ '각성' ];
+    default:
+    return [];
+  }
+}
 
 import {
   runCardAction
@@ -174,13 +205,24 @@ export async function publishEvent(
 
     case '징후':
     {
-      const tell = tellFor(
-        profile,
-        event.axis,
-        event.stage
+      title = `${event.axis} ${event.stage} — 보이는 모습`;
+      const narration = findNarration(
+        actor.items,
+        tellNarrationKeys(
+          event.axis,
+          event.stage
+        )
       );
-      title = event.stage === '다잡음' ? `${event.axis} 다잡음 — 보이는 모습` : `${event.axis} ${event.stage} — 보이는 모습`;
-      body = `${paragraphs(tell.text)}<p class="ncm-resolve-note">${e(tell.source)}. 칸 수와 단계 이름은 말하지 않고 이 모습으로 전합니다.</p>`;
+      if (narration) {
+        body = `<p>${e(narration.name)} 피트가 있습니다. 단추를 누르면 모두에게 나레이션으로 보입니다.</p>`;
+      } else {
+        const tell = tellFor(
+          profile,
+          event.axis,
+          event.stage
+        );
+        body = `${paragraphs(tell.text)}<p class="ncm-resolve-note">${e(tell.source)}. 「(묘사) ${e(tellNarrationKeys(event.axis, event.stage)[0])}」 피트를 만들어 두면 공개 단추가 뜹니다. 칸 수와 단계 이름은 말하지 않습니다.</p>`;
+      }
       break;
     }
 
@@ -418,6 +460,16 @@ export async function publishEvent(
     default:
     return;
   }
+  // (묘사) 피트(2026-11-29 마스터): 그 상황의 나레이션 피트가 있으면 카드에 공개 단추를 단다.
+  const narration = findNarration(
+    actor.items,
+    narrationKeys(event)
+  );
+  if (narration) actions.push({
+    kind: 'narration',
+    itemId: narration.id,
+    label: `나레이션: ${narrationTitle(narration)}`
+  });
   await postCard(
     actor,
     title,
@@ -504,7 +556,8 @@ export function renderResolveCard(
               const action = latest.actions[index];
               const actor = await globalThis.fromUuid(latest.actorUuid);
               if (!actor || !action) return;
-              if (latest.combatId !== (combatContext(actor)?.id ?? null)) {
+              // 나레이션 공개는 전투가 끝난 뒤에도 쓸 수 있다.
+              if (action.kind !== 'narration' && latest.combatId !== (combatContext(actor)?.id ?? null)) {
                 warn('다른 전투의 카드입니다. 현재 전투의 카드를 사용하세요.');
                 return;
               }
