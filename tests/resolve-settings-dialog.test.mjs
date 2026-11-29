@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unwrapDialogResult } from '../scripts/resolve/sheet.mjs';
 import { storedResolve } from '../scripts/resolve/store.mjs';
-import { fixResolveAbilityPlaceholders } from '../scripts/resolve/abilities.mjs';
+import { completeResolveAbilityUpdate, fixResolveAbilityPlaceholders } from '../scripts/resolve/abilities.mjs';
 
 test('dialog results: cancel and empty apply come back as null, not the button name', () => {
   assert.equal(unwrapDialogResult('cancel'), null);
@@ -31,6 +31,18 @@ test('edit mode shows the real grit/will value instead of the placeholder 10', (
   const actor = { type: 'npc', system: { abilities: { grit: { value: 0 }, will: { value: 2 } } } };
   assert.equal(fixResolveAbilityPlaceholders({ actor }, html), 1);
   assert.equal(inputs.grit.placeholder, '0');
+  assert.equal(inputs.grit.value, '0');
   assert.equal(inputs.will.placeholder, '10');
   assert.equal(fixResolveAbilityPlaceholders({ actor: { type: 'character' } }, html), 0);
+});
+
+test('a blank grit/will value from the edit form keeps the stored value instead of becoming 10', () => {
+  const unsaved = { type: 'npc', _source: { system: { abilities: { grit: { value: 0 } } } } };
+  const flat = { 'system.abilities.grit.value': null };
+  completeResolveAbilityUpdate(unsaved, flat);
+  assert.equal(flat['system.abilities.grit.value'], 0);
+  const saved = { type: 'npc', _source: { system: { abilities: { will: { value: 2 } } } } };
+  const nested = { system: { abilities: { will: { value: '' } } } };
+  completeResolveAbilityUpdate(saved, nested);
+  assert.equal(nested.system.abilities.will.value, 2);
 });

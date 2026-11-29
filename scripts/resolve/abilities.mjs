@@ -101,6 +101,20 @@ export function completeResolveAbilityUpdate(
   if (!incoming && !flat.length) return false;
   const stored = actor._source?.system?.abilities ?? {};
   let changed = false;
+  // 편집 모드에서 빈 칸을 저장하면 value가 null로 오고, dnd5e는 null을 기본값 10으로 채운다.
+  // 투지·의지의 빈 값은 저장된 값(없으면 0)으로 바꾼다.
+  for (const key of KEYS) {
+    const fallback = Number(stored[key]?.value ?? 0) || 0;
+    const blank = (value) => value === null || value === '' || (typeof value === 'number' && Number.isNaN(value));
+    if (`system.abilities.${key}.value` in (changes ?? {}) && blank(changes[`system.abilities.${key}.value`])) {
+      changes[`system.abilities.${key}.value`] = fallback;
+      changed = true;
+    }
+    if (incoming?.[key] && 'value' in incoming[key] && blank(incoming[key].value)) {
+      incoming[key].value = fallback;
+      changed = true;
+    }
+  }
   for (const key of KEYS) {
     const touched = incoming?.[key] || flat.some((path) => path.startsWith(`system.abilities.${key}.`));
     if (!touched || stored[key]) continue;
@@ -147,7 +161,7 @@ export async function rollResolveSave(
 
 /**
  * dnd5e NPC 시트 편집 모드의 능력치 칸은 저장값이 없으면 안내 글자 10을 띄운다.
- * 투지·의지는 아직 저장하지 않은 NPC가 많고 실제 값은 0이라, 안내 글자를 실제 값으로 바꾼다(저장은 하지 않음).
+ * 투지·의지는 아직 저장하지 않은 NPC가 많고 실제 값은 0이다. 빈 칸 그대로 저장되면 10이 되므로 칸에 실제 값을 채운다.
  */
 export function fixResolveAbilityPlaceholders(
   app,
@@ -160,7 +174,10 @@ export function fixResolveAbilityPlaceholders(
   for (const key of KEYS) {
     const input = root?.querySelector?.(`input[name="system.abilities.${key}.value"]`);
     if (!input || input.value !== '') continue;
-    input.placeholder = String(actor.system?.abilities?.[key]?.value ?? 0);
+    // 빈 칸이 저장되면 10이 되므로, 칸에 실제 값을 넣어 시트가 저장할 때 그 값이 가게 한다.
+    const value = String(actor.system?.abilities?.[key]?.value ?? 0);
+    input.value = value;
+    input.placeholder = value;
     fixed += 1;
   }
   return fixed;
