@@ -785,7 +785,7 @@ test(
 );
 
 test(
-  '버팀은 한 전투 한 번, 다시 흔들려도 카드 없음',
+  '버팀은 한 전투 한 번, 다시 흔들리면 버팀 없이 보이는 모습만',
   () => {
     const first = changeResolve(
       {
@@ -824,8 +824,12 @@ test(
       }
     );
     assert.deepEqual(
+      healed.events,
+      [ { kind: '징후', axis: '투지', stage: '다잡음', to: '동요' } ]
+    );
+    assert.deepEqual(
       again.events,
-      []
+      [ { kind: '징후', axis: '투지', stage: '흔들림' } ]
     );
   }
 );

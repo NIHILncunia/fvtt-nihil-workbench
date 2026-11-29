@@ -63,7 +63,7 @@ export function parseResolveFeats(items = []) {
   });
   const reactions = {};
   for (const item of feats) {
-    const match = item.name?.match(/^\s*\((버팀|무너짐|폭주|붕괴|각성)\)/);
+    const match = item.name?.match(/^\s*\((버팀|무너짐|폭주|붕괴|각성|징후)\)/);
     if (!match) continue;
     const html = item.system?.description?.value ?? '';
     const text = descriptionText(html).trim();

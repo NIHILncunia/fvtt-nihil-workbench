@@ -263,6 +263,29 @@ export function changeResolve(
       kind: '버팀'
     });
   }
+  // 단계마다 보이는 모습(2026-11-29): 동요·흔들림에 들어설 때와 향상으로 단계가 오를 때 한 번 묘사한다.
+  // 투지가 흔들림에 들어서며 버팀이 뜨면 그 행동이 곧 묘사이므로 따로 띄우지 않는다.
+  const fromStage = stage(
+    before,
+    profile.max[axis]
+  );
+  const toStage = state.stages[axis];
+  if (after > 0 && toStage !== fromStage) {
+    const braced = events.some(event => {
+      return event.kind === '버팀';
+    });
+    if (direction === '차감' && [ '동요', '흔들림' ].includes(toStage) && !(braced && toStage === '흔들림')) events.push({
+      kind: '징후',
+      axis: axis,
+      stage: toStage
+    });
+    if (direction === '향상') events.push({
+      kind: '징후',
+      axis: axis,
+      stage: '다잡음',
+      to: toStage
+    });
+  }
   if (after === 0 && before > 0) {
     state.broken[axis] = true;
     events.push({

@@ -7,6 +7,10 @@ import {
 } from './parser.mjs';
 
 import {
+  tellFor
+} from './tells.mjs';
+
+import {
   runCardAction
 } from './actions.mjs';
 
@@ -167,6 +171,18 @@ export async function publishEvent(
       -5
     ) ];
     break;
+
+    case '징후':
+    {
+      const tell = tellFor(
+        profile,
+        event.axis,
+        event.stage
+      );
+      title = event.stage === '다잡음' ? `${event.axis} 다잡음 — 보이는 모습` : `${event.axis} ${event.stage} — 보이는 모습`;
+      body = `${paragraphs(tell.text)}<p class="ncm-resolve-note">${e(tell.source)}. 칸 수와 단계 이름은 말하지 않고 이 모습으로 전합니다.</p>`;
+      break;
+    }
 
     case '각성한 적 꺾임':
     case '각성한 적 쓰러짐':
