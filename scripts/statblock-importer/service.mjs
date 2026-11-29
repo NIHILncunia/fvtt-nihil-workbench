@@ -2,6 +2,7 @@ import {
   createLocalizationPlan,
   parseImportPackage,
 } from './core.mjs';
+import { RESOLVE_ABILITIES } from '../resolve/abilities.mjs';
 
 const SBI_MODULE_ID = '5e-statblock-importer';
 
@@ -79,6 +80,12 @@ async function localizeActor(
   if (localization.actorName && actor5e.name !== localization.actorName) {
     actorUpdate.name = localization.actorName;
     actorUpdate['prototypeToken.name'] = localization.actorName;
+  }
+  for (const [axis, value] of Object.entries(importPackage.resolveScores ?? {})) {
+    const key = RESOLVE_ABILITIES[axis];
+    if (key && actor5e.type === 'npc' && actor5e.system?.abilities?.[key]?.value !== value) {
+      actorUpdate[`system.abilities.${key}.value`] = value;
+    }
   }
   if (Object.keys(actorUpdate).length && !await actor5e.update(actorUpdate)) {
     throw new Error('생성한 NPC의 한글화 저장이 취소되었습니다. 생성된 액터에서 다시 적용할 수 있습니다.');

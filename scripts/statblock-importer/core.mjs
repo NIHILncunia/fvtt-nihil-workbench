@@ -5,6 +5,39 @@ export const STRUCTURAL_ITEM_TRANSLATIONS = Object.freeze({
   'Villain Actions': { name: '악당 행동', description: null },
 });
 
+// 투지·의지 점수(2026-11-29 마스터): 능력치 줄 끝에 `GRT 3 WIL 4`처럼 보정치 없이 점수만 적는다.
+// 외부 스탯블록 임포터는 이 둘을 모르므로, 넘기기 전에 떼어 읽고 가져온 뒤 시트에 넣는다.
+export const RESOLVE_SCORE_ABBREVIATIONS = Object.freeze({
+  GRT: '투지',
+  WIL: '의지',
+});
+
+const RESOLVE_SCORE_TOKEN = /\b(GRT|WIL)\b\s*:?\s*(\d{1,2})(?:\s*\([^)]*\))?/gi;
+const ABILITY_LINE = /\b(STR|DEX|CON|INT|WIS|CHA)\b/i;
+
+/** 스탯블록에서 GRT·WIL 점수를 떼어 내고, 남은 스탯블록과 읽은 점수를 돌려준다. */
+export function extractResolveScores(statblock) {
+  const scores = {};
+  const lines = [];
+  for (const line of String(statblock ?? '').split('\n')) {
+    const tokens = [...line.matchAll(RESOLVE_SCORE_TOKEN)];
+    const rest = line.replace(RESOLVE_SCORE_TOKEN, '').replace(/[ \t]{2,}/g, ' ').trimEnd();
+    // 능력치 줄이거나 GRT·WIL만 있는 줄일 때만 읽는다(설명문 속 낱말은 건드리지 않는다).
+    if (!tokens.length || (rest.trim() && !ABILITY_LINE.test(rest))) {
+      lines.push(line);
+      continue;
+    }
+    for (const [, key, value] of tokens) {
+      scores[RESOLVE_SCORE_ABBREVIATIONS[key.toUpperCase()]] = Number(value);
+    }
+    if (rest.trim()) lines.push(rest);
+  }
+  return {
+    statblock: lines.join('\n'),
+    scores: Object.keys(scores).length ? scores : null,
+  };
+}
+
 export function normalizeName(name) {
   return String(name ?? '')
     .trim()
@@ -118,7 +151,12 @@ export function parseImportPackage(raw) {
     throw new Error('LOCALIZATION.items는 객체여야 합니다.');
   }
 
-  return { statblock, localization };
+  const extracted = extractResolveScores(statblock);
+  return {
+    statblock: extracted.statblock,
+    localization,
+    resolveScores: extracted.scores,
+  };
 }
 
 export function createLocalizationPlan(items, localization = {}) {
