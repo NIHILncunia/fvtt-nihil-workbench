@@ -29,6 +29,7 @@ import { examples } from './content/examples/ranged-fire.mjs';
 import { injectSettingsResourceButton, openResourceManager, registerResourceManager } from './resources/index.mjs';
 import { registerSecretHp } from './secret-hp/secret-hp.mjs';
 import { registerResolve } from './resolve/index.mjs';
+import { registerNarration } from './narration/narration.mjs';
 import { registerTokenPortraitDefault } from './shared/token-portrait-default.mjs';
 import { injectSettingsChatLogButton, openChatLogExport } from './chat-log/app.mjs';
 import { exportChatLog } from './chat-log/export.mjs';
@@ -420,6 +421,7 @@ globalThis.Hooks?.once?.('init', () => {
   registerTokenPortraitDefault();
   registerResourceManager();
   registerResolve();
+  registerNarration();
   registerCombatRecorderSettings();
   registerSceneRecorder();
   registerCombatRecorder();
