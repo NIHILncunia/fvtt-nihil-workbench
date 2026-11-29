@@ -70,32 +70,42 @@ function logCss() {
   .log-body .log-combat .down { color: #9b1c1c; font-weight: 600; }
   .log-body .log-combat .log-combat-map { display: block; width: 100%; height: auto; border-radius: 6px; margin: 4px 0 8px; }
   .log-body .log-combat .log-combat-rounds { margin: 6px 0 0; padding-left: 18px; }
-  .log-body .log-replay { margin: 4px 0 10px; }
-  .log-body .log-replay-canvas { display: block; width: 100%; height: auto; border-radius: 6px; background: #1b1712; outline: none; }
-  .log-body .log-replay-canvas:focus-visible { box-shadow: 0 0 0 2px #f0c040; }
-  .log-body .log-replay-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 2px; }
-  .log-body .log-replay-bar button { min-width: 32px; height: 28px; padding: 0 6px; border: 1px solid #cfc5b0; border-radius: 5px; background: #fff; color: #2a2015; cursor: pointer; font-size: 13px; }
-  .log-body .log-replay-bar button:hover { background: #f1e9d6; }
-  .log-body .log-replay-bar input[type=range] { flex: 1 1 140px; min-width: 110px; }
-  .log-body .log-replay-bar select { height: 28px; border: 1px solid #cfc5b0; border-radius: 5px; background: #fff; }
-  .log-body .log-replay-label { font-size: 12.5px; color: #6a5c47; white-space: nowrap; }
-  .log-body .log-replay-order { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
-  .log-body .log-replay-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border: 1px solid #d9cfbb; border-radius: 999px; background: #fff; font-size: 12px; position: relative; }
-  .log-body .log-replay-chip img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
-  .log-body .log-replay-chip.side-1 { border-color: #9fd3a4; }
-  .log-body .log-replay-chip.side--1 { border-color: #f1a5a5; }
-  .log-body .log-replay-chip.is-active { background: #fff3bf; border-color: #f0b400; font-weight: 700; }
-  .log-body .log-replay-chip.is-down { opacity: .5; text-decoration: line-through; }
-  .log-body .log-replay-chip .hp { width: 28px; height: 4px; background: #ddd; border-radius: 2px; overflow: hidden; }
-  .log-body .log-replay-chip .hp i { display: block; height: 100%; background: #40c057; }
-  .log-body .log-replay-caption { min-height: 1.6em; padding: 4px 8px; border-radius: 5px; background: #2a2015; color: #f5ecd8; font-size: 13.5px; }
-  .log-body .log-replay-recent { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12.5px; color: #6a5c47; }
-  .log-body .log-replay-recent li { padding: 1px 8px; }
-  .log-body .log-replay-recent li.is-now { color: #2a2015; font-weight: 600; }
-  .log-body .log-replay-recent li.type-damage, .log-body .log-replay-recent li.type-down, .log-body .log-replay-recent li.type-defeated { color: #a61e1e; }
-  .log-body .log-replay-recent li.type-heal { color: #2b8a3e; }
+  .log-replay { margin: 4px 0 10px; }
+  .log-replay-canvas { display: block; width: 100%; height: auto; border-radius: 6px; background: #1b1712; outline: none; }
+  .log-replay-canvas:focus-visible { box-shadow: 0 0 0 2px #f0c040; }
+  .log-replay-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 2px; }
+  .log-replay-bar button { min-width: 32px; height: 28px; padding: 0 6px; border: 1px solid #cfc5b0; border-radius: 5px; background: #fff; color: #2a2015; cursor: pointer; font-size: 13px; }
+  .log-replay-bar button:hover { background: #f1e9d6; }
+  .log-replay-bar input[type=range] { flex: 1 1 140px; min-width: 110px; }
+  .log-replay-bar select { height: 28px; border: 1px solid #cfc5b0; border-radius: 5px; background: #fff; }
+  .log-replay-label { font-size: 12.5px; color: #6a5c47; white-space: nowrap; }
+  .log-replay-order { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+  .log-replay-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border: 1px solid #d9cfbb; border-radius: 999px; background: #fff; font-size: 12px; position: relative; }
+  .log-replay-chip img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+  .log-replay-chip.side-1 { border-color: #9fd3a4; }
+  .log-replay-chip.side--1 { border-color: #f1a5a5; }
+  .log-replay-chip.is-active { background: #fff3bf; border-color: #f0b400; font-weight: 700; }
+  .log-replay-chip.is-down { opacity: .5; text-decoration: line-through; }
+  .log-replay-chip .hp { width: 28px; height: 4px; background: #ddd; border-radius: 2px; overflow: hidden; }
+  .log-replay-chip .hp i { display: block; height: 100%; background: #40c057; }
+  .log-replay-caption { min-height: 1.6em; padding: 4px 8px; border-radius: 5px; background: #2a2015; color: #f5ecd8; font-size: 13.5px; }
+  .log-replay-recent { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12.5px; color: #6a5c47; }
+  .log-replay-recent li { padding: 1px 8px; }
+  .log-replay-recent li.is-now { color: #2a2015; font-weight: 600; }
+  .log-replay-recent li.type-damage, .log-replay-recent li.type-down, .log-replay-recent li.type-defeated { color: #a61e1e; }
+  .log-replay-recent li.type-heal { color: #2b8a3e; }
+  /* 넓은 화면(2026-11-29): 리플레이는 왼쪽 패널에서만 재생하고 본문에는 자리 표시만 남긴다. */
+  #scene-panel .scene-panel-replay { display: none; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 14px; background: #f7f5ef; color: #3f3a30; font-size: 13.5px; }
+  #scene-panel.show-replay .scene-panel-replay { display: block; }
+  #scene-panel.show-replay .scene-panel-frame, #scene-panel.show-replay .scene-panel-caption span { display: none; }
+  #scene-panel .log-replay { margin: 0; }
+  #scene-panel .log-replay-canvas { max-height: calc(100vh - 260px); object-fit: contain; }
+  .log-replay-moved { display: none; }
+  body.scene-panel-on .log-body .log-replay { display: none; }
+  body.scene-panel-on .log-replay-moved { display: block; margin: 4px 0 10px; padding: 6px 10px; border-left: 3px solid #c9a84c; background: #f7f5ef; color: #4a4438; font-size: 12.5px; font-weight: 600; }
+  body.scene-panel-on .log-replay-moved.is-current { border-left-color: #7a2e12; background: #f1e9d6; }
   @font-face { font-family: 'Pretendard-Regular'; src: local('Pretendard Regular'), local('Pretendard'); }
-  .log-body * { font-family: 'Pretendard', 'Pretendard-Regular', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif !important; }
+  .log-body *, #scene-panel .scene-panel-replay * { font-family: 'Pretendard', 'Pretendard-Regular', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif !important; }
   .log-body .sheet-result span, .log-body .sheet-result * { font-family: 'Fraunces', Georgia, 'Times New Roman', serif !important; }
   #img-zoom { position: fixed; top: 64px; left: 12px; width: min(240px, calc(50vw - 430px)); z-index: 99; display: none; pointer-events: none; text-align: center; }
   #img-zoom.near-cursor { width: 220px; }
@@ -185,29 +195,79 @@ function pageScript() {
 
   // 장면 패널: 넓은 화면에서 지금 읽는 자리의 장면을 왼쪽에 크게 보여 준다(휠 확대, 끌어 이동).
   var panel = document.getElementById('scene-panel');
-  var cards = Array.prototype.slice.call(document.querySelectorAll('.log-body .log-scene'));
-  if (!panel || !cards.length) return;
+  if (!panel) return;
+  // 전투 리플레이: 넓은 화면에서는 전투 시작~종료 카드를 읽는 동안 왼쪽 패널로 옮겨 재생한다(2026-11-29).
+  var replayBox = panel.querySelector('.scene-panel-replay');
+  Array.prototype.slice.call(document.querySelectorAll('.log-body .log-combat')).forEach(function (card) {
+    var replay = card.querySelector('.log-replay');
+    if (!replay || !replayBox) return;
+    var home = document.createElement('div');
+    home.className = 'log-replay-moved';
+    home.textContent = '◀ 이 전투의 리플레이는 왼쪽 패널에서 재생됩니다.';
+    replay.parentNode.insertBefore(home, replay);
+    replay.__home = home;
+    card.__replay = replay;
+    var head = card.querySelector('.log-combat-head');
+    replay.__caption = head && head.firstChild ? String(head.firstChild.textContent || '').trim().replace('전투 종료', '전투 리플레이') : '⚔️ 전투 리플레이';
+  });
+  function replayOf(marker) {
+    if (marker.classList.contains('log-combat')) return marker.__replay || null;
+    if (marker.classList.contains('log-combat-start') && marker.id) {
+      var card = document.getElementById(marker.id.replace(/-start$/, ''));
+      return card ? card.__replay || null : null;
+    }
+    return null;
+  }
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.log-body .log-scene, .log-body .log-combat-start, .log-body .log-combat'))
+    .filter(function (marker) { return marker.classList.contains('log-scene') || replayOf(marker); });
+  if (!cards.length) return;
   var frame = panel.querySelector('.scene-panel-frame');
   var img = panel.querySelector('img');
   var caption = panel.querySelector('.scene-panel-caption b');
   var wide = window.matchMedia('(min-width: 1300px)');
-  var current = -1, scale = 1, tx = 0, ty = 0, drag = null;
+  var current = -1, scale = 1, tx = 0, ty = 0, drag = null, shown = null;
   function apply() { img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')'; }
   function reset() { scale = 1; tx = 0; ty = 0; apply(); }
+  function sendHome() {
+    if (!shown) return;
+    if (shown.nxReplay) shown.nxReplay.stop();
+    shown.__home.classList.remove('is-current');
+    shown.__home.parentNode.insertBefore(shown, shown.__home.nextSibling);
+    shown = null;
+    panel.classList.remove('show-replay');
+  }
+  function showReplay(replay) {
+    if (shown !== replay) {
+      sendHome();
+      replayBox.appendChild(replay);
+      replay.__home.classList.add('is-current');
+      shown = replay;
+    }
+    panel.classList.add('show-replay');
+    caption.textContent = replay.__caption;
+  }
   function pick() {
     if (!wide.matches) return;
     var middle = window.innerHeight / 2, index = 0;
     for (var i = 0; i < cards.length; i++) if (cards[i].getBoundingClientRect().top < middle) index = i;
     if (index === current) return;
     current = index;
+    cards.forEach(function (card, i) { card.classList.toggle('is-current', i === index); });
+    var replay = replayOf(cards[index]);
+    if (replay) { showReplay(replay); return; }
+    sendHome();
     var source = cards[index].querySelector('img');
     if (source) img.src = source.getAttribute('src');
     var text = cards[index].querySelector('.log-scene-caption');
     caption.textContent = text ? text.textContent : '';
-    cards.forEach(function (card, i) { card.classList.toggle('is-current', i === index); });
     reset();
   }
-  function mode() { document.body.classList.toggle('scene-panel-on', wide.matches); current = -1; pick(); }
+  function mode() {
+    document.body.classList.toggle('scene-panel-on', wide.matches);
+    if (!wide.matches) sendHome();
+    current = -1;
+    pick();
+  }
   window.addEventListener('scroll', pick, { passive: true });
   window.addEventListener('resize', pick);
   if (wide.addEventListener) wide.addEventListener('change', mode); else wide.addListener(mode);
@@ -286,7 +346,7 @@ ${html}
 ${footer ? `<p class="hx-foot">${escapeHtml(footer)}</p>` : ''}
 <div id="img-zoom" aria-hidden="true"></div>
 ${hasShared ? `<script type="application/json" id="hx-img-data">${scriptJson(shared)}</script>\n<script>${sharedImagesScript()}</script>` : ''}
-${hasScenes ? '<aside id="scene-panel" aria-label="현재 장면"><div class="scene-panel-frame"><img alt=""></div><div class="scene-panel-caption"><b></b><span>휠: 확대 · 끌기: 이동 · 더블클릭: 원래대로</span></div></aside>' : ''}
+${hasScenes || hasReplay ? '<aside id="scene-panel" aria-label="현재 장면"><div class="scene-panel-frame"><img alt=""></div><div class="scene-panel-replay"></div><div class="scene-panel-caption"><b></b><span>휠: 확대 · 끌기: 이동 · 더블클릭: 원래대로</span></div></aside>' : ''}
 <script>${pageScript()}</script>
 ${hasReplay ? `<script>${replayRuntimeSource()}</script>` : ''}
 </body>

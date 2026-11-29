@@ -2,10 +2,14 @@
 // 컷 앞에 그때 보던 지도 부분을 넣는다.
 //
 // 메시지마다 말한 자리를 플래그로 남긴다(메시지를 만드는 클라이언트가 저장 전에 적어 추가 쓰기가 없다).
-//   flags['nihil-compendium-module'].scene = { id, level?, x, y, scale, w, h, token?: { x, y } }
+//   flags['nihil-compendium-module'].scene = { id, level?, x, y, scale, w, h, token?: { x, y }, tokens?: [[id, x, y], ...] }
+// tokens(2026-11-29)는 그 장면에서 보이던 토큰의 왼쪽 위 좌표다. 숨긴 토큰·투명 상태 토큰은 적지 않는다.
+// 그 전에 남은 메시지는 말한 토큰(token, 가운데 좌표)만 안다.
 // x·y는 화면 가운데의 캔버스 좌표, w·h는 화면 크기, scale은 확대 배율이다.
 // created-gallery가 남긴 같은 모양의 플래그와 speaker.scene도 읽는다.
 import { CHAT_LOG_MODULE_ID, CREATED_GALLERY_ID } from './shared.mjs';
+
+const MAX_RECORDED_TOKENS = 80;
 
 function finiteOrNull(value) {
   const number = Number(value);
@@ -28,7 +32,30 @@ export function messageSceneContext(message) {
   const tokenY = finiteOrNull(flagged?.token?.y);
   const token = tokenX !== null && tokenY !== null ? { x: tokenX, y: tokenY } : null;
   const focus = token ?? (view ? { x: view.x, y: view.y } : null);
-  return { sceneId, levelId: flagged?.level ?? null, focus, view };
+  const context = { sceneId, levelId: flagged?.level ?? null, focus, view };
+  const tokens = Array.isArray(flagged?.tokens) ? flagged.tokens.map(tokenEntry).filter(Boolean) : null;
+  if (tokens) context.tokens = tokens;
+  const speakerId = message?.speaker?.token;
+  if (token && speakerId) context.speakerToken = { id: speakerId, cx: token.x, cy: token.y };
+  return context;
+}
+
+function tokenEntry(entry) {
+  if (!Array.isArray(entry)) return null;
+  const [id, x, y] = entry;
+  const left = finiteOrNull(x);
+  const top = finiteOrNull(y);
+  if (!id || left === null || top === null) return null;
+  return { id: String(id), x: left, y: top };
+}
+
+/** 메시지에 적을 만한(플레이어에게 보이던) 토큰인가. */
+export function isPublicSceneToken(document) {
+  if (!document || document.hidden) return false;
+  if (Number(document.alpha ?? 1) <= 0) return false;
+  const invisible = globalThis.CONFIG?.specialStatusEffects?.INVISIBLE || 'invisible';
+  const statuses = document.actor?.statuses;
+  return !(statuses?.has?.(invisible) || statuses?.has?.('invisible'));
 }
 
 function distance(left, right) {
@@ -71,8 +98,15 @@ export function planSceneShots(
         anchor: context.focus,
         points: [],
         views: [],
+        tokens: null,
+        speakers: new Map(),
       };
       shots.push(current);
+    }
+    // 컷의 토큰 배치는 그 컷에서 처음 기록된 배치. 기록이 없는 옛 메시지는 말한 토큰의 첫 자리.
+    if (!current.tokens && context.tokens) current.tokens = context.tokens;
+    if (context.speakerToken && !current.speakers.has(context.speakerToken.id)) {
+      current.speakers.set(context.speakerToken.id, context.speakerToken);
     }
     if (!current.anchor && context.focus) current.anchor = context.focus;
     if (!current.levelId && context.levelId) current.levelId = context.levelId;
@@ -93,6 +127,8 @@ export function planSceneShots(
       view: shot.views.length
         ? { width: median(shot.views.map((view) => view.width)), height: median(shot.views.map((view) => view.height)) }
         : null,
+      tokens: shot.tokens ?? null,
+      speakers: [...shot.speakers.values()],
     }));
 }
 
@@ -147,6 +183,14 @@ function recordSceneContext(
       if (levelId) context.level = levelId;
       const token = message.speaker?.token ? canvas.tokens?.get(message.speaker.token) : null;
       if (token?.center) context.token = { x: Math.round(token.center.x), y: Math.round(token.center.y) };
+      const tokens = [];
+      for (const placeable of canvas.tokens?.placeables ?? []) {
+        const document = placeable.document;
+        if (!isPublicSceneToken(document)) continue;
+        tokens.push([document.id, Math.round(document.x), Math.round(document.y)]);
+        if (tokens.length >= MAX_RECORDED_TOKENS) break;
+      }
+      if (tokens.length) context.tokens = tokens;
     }
     message.updateSource({ [`flags.${CHAT_LOG_MODULE_ID}.scene`]: context });
   } catch (error) {

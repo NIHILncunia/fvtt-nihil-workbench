@@ -15,7 +15,7 @@ import {
   selectChatRows,
 } from './shared.mjs';
 import { dayDividerHtml, entryToHeartHtml, messageToEntry, visibleToPlayers } from './heart-format.mjs';
-import { planSceneShots, shotCropRect } from './scene-shots.mjs';
+import { isPublicSceneToken, planSceneShots, shotCropRect } from './scene-shots.mjs';
 import { combatCardHtml, combatStartHtml, replayOrders, replayStepsFromRecord, summarizeCombat } from './combat-replay.mjs';
 import { combatRecordFolder } from './combat-recorder.mjs';
 import { buildChatLogDocument } from './document.mjs';
@@ -184,7 +184,8 @@ async function renderSceneShot(
   const bitmap = scene ? await loadBitmap(sceneBackgroundSource(scene, shot.levelId)) : null;
   if (!bitmap) return null;
   const rect = shotCropRect(shot, scene.dimensions, bitmap);
-  // 같은 장면의 같은 자리는 한 번만 그리고 인코딩한다(같은 컷이 되풀이되던 문제, 2026-11-29).
+  const placed = shotTokenBoxes(shot, scene);
+  // 같은 장면의 같은 자리·같은 토큰 배치는 한 번만 그리고 인코딩한다(같은 컷이 되풀이되던 문제, 2026-11-29).
   const key = [
     shot.sceneId,
     shot.levelId ?? '',
@@ -193,6 +194,7 @@ async function renderSceneShot(
     Math.round(rect.width),
     Math.round(rect.height),
     maxWidth,
+    placed.map((box) => `${box.id}@${Math.round(box.x)},${Math.round(box.y)}`).join(';'),
   ].join('|');
   if (!sceneShotCache.has(key)) {
     sceneShotCache.set(
@@ -201,6 +203,7 @@ async function renderSceneShot(
         bitmap,
         rect,
         maxWidth,
+        { scene, placed },
       ),
     );
   }
@@ -208,16 +211,77 @@ async function renderSceneShot(
   return dataUrl ? { dataUrl, name: sceneName(scene) } : null;
 }
 
-function drawSceneShot(
+/**
+ * 컷에 그릴 토큰 상자(캔버스 좌표). 기록된 배치가 있으면 그것을, 없으면 말한 토큰의 첫 자리를 쓴다.
+ * 지금 장면에서 지워졌거나 숨긴 토큰은 그리지 않는다.
+ */
+function shotTokenBoxes(
+  shot,
+  scene,
+) {
+  const grid = Number(scene.grid?.size || scene.dimensions?.size || 100);
+  const sizeOf = (document) => ({
+    w: Number(document.width || 1) * grid,
+    h: Number(document.height || 1) * grid,
+  });
+  const boxes = [];
+  if (shot.tokens?.length) {
+    for (const entry of shot.tokens) {
+      const document = scene.tokens?.get(entry.id);
+      if (!document || document.hidden) continue;
+      boxes.push({ id: entry.id, document, x: entry.x, y: entry.y, ...sizeOf(document) });
+    }
+    return boxes;
+  }
+  for (const speaker of shot.speakers ?? []) {
+    const document = scene.tokens?.get(speaker.id);
+    if (!isPublicSceneToken(document)) continue;
+    const { w, h } = sizeOf(document);
+    boxes.push({ id: speaker.id, document, x: speaker.cx - w / 2, y: speaker.cy - h / 2, w, h });
+  }
+  return boxes;
+}
+
+async function drawSceneShot(
   bitmap,
   rect,
   maxWidth,
+  { scene, placed = [] } = {},
 ) {
   const scale = Math.min(1, maxWidth / rect.width);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(rect.width * scale));
   canvas.height = Math.max(1, Math.round(rect.height * scale));
-  canvas.getContext('2d').drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
+  if (placed.length && scene?.dimensions?.sceneWidth) {
+    const dims = scene.dimensions;
+    const sx = bitmap.width / dims.sceneWidth;
+    const sy = bitmap.height / dims.sceneHeight;
+    for (const box of placed) {
+      const left = ((box.x - dims.sceneX) * sx - rect.x) * scale;
+      const top = ((box.y - dims.sceneY) * sy - rect.y) * scale;
+      const width = box.w * sx * scale;
+      const height = box.h * sy * scale;
+      if (left + width < 0 || top + height < 0 || left > canvas.width || top > canvas.height) continue;
+      const image = await loadBitmap(box.document.texture?.src);
+      if (!image) continue;
+      // 토큰 그림 배율(texture.scaleX·Y)을 반영하고, 상자 안에 비율을 지켜 넣는다.
+      const factorX = Math.abs(Number(box.document.texture?.scaleX ?? 1)) || 1;
+      const factorY = Math.abs(Number(box.document.texture?.scaleY ?? 1)) || 1;
+      const fit = Math.min((width * factorX) / image.width, (height * factorY) / image.height);
+      const drawWidth = image.width * fit;
+      const drawHeight = image.height * fit;
+      context.drawImage(
+        image,
+        left + (width - drawWidth) / 2,
+        top + (height - drawHeight) / 2,
+        drawWidth,
+        drawHeight,
+      );
+    }
+  }
   return canvasToDataUrl(canvas);
 }
 
