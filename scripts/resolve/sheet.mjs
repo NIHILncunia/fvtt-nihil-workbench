@@ -5,7 +5,10 @@ import {
 
 import {
   AXES,
+  RESOLVE_ROLL_BANDS,
   encounterRecord,
+  resolveRollAmount,
+  skipsResolveRoll,
   stage
 } from './rules.mjs';
 
@@ -19,7 +22,6 @@ import {
 } from './stress.mjs';
 
 import {
-  RESOLVE_SAVE_DC,
   rollResolveSave
 } from './abilities.mjs';
 
@@ -186,59 +188,71 @@ export async function chooseCondition(
     );
     if (amount == null) return;
   }
-  // 차감 조건은 투지·의지 내성(DC 10)에 실패했을 때만 칸을 줄인다(2026-11-28 마스터).
-  // 굴림은 한 번만 한다: PC 판정 결과로 칸을 고르는 조건은 그 판정이 굴림이므로 내성을 굴리지 않는다.
-  if (chosen.group.endsWith('차감') && !chosen.choice) {
+  const direction = chosen.group.endsWith('차감') ? '차감' : '향상';
+  const request = {
+    axis: axis,
+    direction: direction,
+    number: chosen.number,
+    amount: amount,
+    repeat: repeat
+  };
+  // 칸 변화 굴림(2026-11-29 마스터 확정): 그 축의 투지·의지 내성(d20 + 점수) 합계를 구간으로 읽는다.
+  // 버텨서 0칸이면 쓴 조건으로 남기지 않아, 같은 사건이 다시 일어나면 또 굴린다.
+  let rollAxis = resolveRollAxis(
+    state,
+    profile,
+    axis,
+    direction,
+    chosen
+  );
+  // 투지 0의 의지 차감 10 옮김을 이미 썼으면 changeResolve가 막으므로 굴리지 않는다.
+  if (rollAxis !== axis && record.zeroTransfer) rollAxis = null;
+  if (rollAxis) {
+    const slots = rollAxis === axis ? chosen.amount : 1;
     const save = await rollResolveSave(
       actor,
-      axis
+      rollAxis,
+      direction === '차감' ? RESOLVE_ROLL_BANDS.차감.keepAtLeast : RESOLVE_ROLL_BANDS.향상.noneAtMost + 1
     );
     if (!save) return;
-    if (save.success) {
-      await markConditionUsed(
-        actor,
-        chosen
-      );
-      globalThis.ui?.notifications?.info(`${actor.name}: ${axis} 내성 ${save.total} — DC ${RESOLVE_SAVE_DC}에 성공해 견뎠습니다. 칸은 그대로이고, 이 조건은 쓴 조건으로 표시합니다.`);
+    const rolled = resolveRollAmount(
+      direction,
+      save.total,
+      slots
+    );
+    if (!rolled) {
+      globalThis.ui?.notifications?.info(`${actor.name}: ${rollAxis} 내성 ${save.total} — ${direction === '차감' ? '버텼습니다' : '추스르지 못했습니다'}. 칸은 그대로이고, 같은 사건이 다시 일어나면 다시 굴립니다.`);
       return;
     }
+    request.amount = rolled;
+    request.rolled = true;
+    globalThis.ui?.notifications?.info(`${actor.name}: ${rollAxis} 내성 ${save.total} — ${rollAxis} ${rolled}칸 ${direction === '차감' ? '깎임' : '오름'}(라운드 상한 안에서 반영).`);
   }
   await changeActorResolve(
     actor,
-    {
-      axis: axis,
-      direction: chosen.group.endsWith('차감') ? '차감' : '향상',
-      number: chosen.number,
-      amount: amount,
-      repeat: repeat
-    }
+    request
   );
 }
 
-/** 내성으로 견딘 조건도 쓴 조건으로 남겨 같은 조건을 다시 굴리지 않게 한다. */
-async function markConditionUsed(
-  actor,
+/**
+ * 칸 변화 굴림을 할 축. 굴리지 않을 때는 null.
+ * PC 판정(12번), 폭주 중(투지는 변하지 않고 의지 차감은 붕괴로 넘어감), 칸이 없거나 0칸에서 향상·가득 찬 향상은 굴리지 않는다.
+ * 투지 0에서 받은 투지 차감은 의지 차감 10으로 옮겨 가므로 의지 내성을 굴린다.
+ */
+function resolveRollAxis(
+  state,
+  profile,
+  axis,
+  direction,
   chosen
 ) {
-  await serial(
-    actor.uuid,
-    async () => {
-      const {
-        state
-      } = readResolve(actor);
-      const record = encounterRecord(
-        state,
-        combatContext(actor)?.id
-      );
-      const key = `${chosen.group} ${chosen.number}`;
-      if (record.used.includes(key)) return;
-      record.used = [ ...record.used, key ];
-      await saveResolve(
-        actor,
-        state
-      );
-    }
-  );
+  if (skipsResolveRoll(chosen)) return null;
+  if (profile.max[axis] == null) return null;
+  if (state.mode === '폭주') return null;
+  const current = state.current[axis];
+  if (direction === '향상') return current > 0 && current < profile.max[axis] ? axis : null;
+  if (axis === '투지' && current === 0) return profile.max.의지 == null ? null : '의지';
+  return axis;
 }
 
 export async function recoverDialog(input) {

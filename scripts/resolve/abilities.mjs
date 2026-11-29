@@ -5,7 +5,8 @@ export const RESOLVE_ABILITIES = Object.freeze({
   의지: 'will',
 });
 
-// RT-07 사기 판정과 같은 DC(2024 DMG 경보 반응의 DC 10 지혜 내성 형식).
+// 기본 DC(RT-07 사기 판정과 같은 DC 10). 2026-11-29부터 시트의 조건은 DC 대신 칸 변화 굴림 구간으로 읽고,
+// 이 값은 target을 주지 않고 내성만 굴릴 때의 기본값으로 남긴다.
 export const RESOLVE_SAVE_DC = 10;
 
 const KEYS = Object.values(RESOLVE_ABILITIES);
@@ -123,20 +124,24 @@ export function stripResolveAbilities(actor) {
   return true;
 }
 
-/** 투지·의지 내성을 굴려 견뎠는지 돌려준다. 창을 닫으면 null. */
+/**
+ * 투지·의지 내성(d20 + 점수)을 굴려 합계와 target 이상인지를 돌려준다. 창을 닫으면 null.
+ * target은 채팅 카드의 성공·실패 표시에 쓰인다(칸 변화 굴림에서는 차감 15·향상 7).
+ */
 export async function rollResolveSave(
   actor,
   axis,
+  target = RESOLVE_SAVE_DC,
 ) {
   const ability = resolveAbilityKey(axis);
   if (!ability || typeof actor?.rollSavingThrow !== 'function') return null;
-  const rolls = await actor.rollSavingThrow({ ability, target: RESOLVE_SAVE_DC });
+  const rolls = await actor.rollSavingThrow({ ability, target });
   const roll = Array.isArray(rolls) ? rolls[0] : rolls;
   if (!roll) return null;
   const total = Number(roll.total);
   return {
     total,
-    success: roll.isSuccess ?? total >= RESOLVE_SAVE_DC,
+    success: roll.isSuccess ?? total >= target,
   };
 }
 

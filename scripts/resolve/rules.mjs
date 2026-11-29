@@ -3,6 +3,37 @@ export const AXES = [ '투지', '의지' ];
 
 export const RAMPAGE_ROUND_OFFSET = 4;
 
+// 칸 변화 굴림(2026-11-29 마스터 확정, 정본 「투지와 의지」의 칸 변화 굴림):
+// 조건이 일어나면 그 축의 투지·의지 내성(d20 + 점수)을 굴려 합계를 아래 구간으로 읽는다.
+// 낮으면 그 적에게 불리(더 깎임·못 오름), 높을수록 칸을 지킨다.
+export const RESOLVE_ROLL_BANDS = Object.freeze({
+  차감: Object.freeze({ worseAtMost: 3, keepAtLeast: 15 }),
+  향상: Object.freeze({ noneAtMost: 6, betterAtLeast: 18 })
+});
+
+/** 내성 합계를 실제로 바꿀 칸 수로. slots는 조건에 적힌 칸 수. 라운드 상한은 changeResolve가 건다. */
+export function resolveRollAmount(
+  direction,
+  total,
+  slots = 1
+) {
+  const value = Number(total);
+  const base = Math.max(0, Number(slots) || 0);
+  if (direction === '차감') {
+    if (value >= RESOLVE_ROLL_BANDS.차감.keepAtLeast) return 0;
+    if (value <= RESOLVE_ROLL_BANDS.차감.worseAtMost) return base + 1;
+    return base;
+  }
+  if (value <= RESOLVE_ROLL_BANDS.향상.noneAtMost) return 0;
+  if (value >= RESOLVE_ROLL_BANDS.향상.betterAtLeast) return base + 1;
+  return base;
+}
+
+/** PC 판정(12번)과 그 큰 실패는 RT-01 결과를 이미 읽으므로 칸 변화 굴림을 하지 않는다. */
+export function skipsResolveRoll(row) {
+  return Boolean(row?.choice) || Number(row?.number) === 12;
+}
+
 export const PC_STRESS = Object.freeze({
   white: 50,
   black: 100,
@@ -154,8 +185,9 @@ export function changeResolve(
     axis = '의지';
     direction = '차감';
     number = 10;
-    amount = 1;
-    warnings.push('투지가 0이므로 의지 차감 10으로 의지 1칸을 깎습니다(전투당 한 번).');
+    // 칸 변화 굴림을 이미 의지 내성으로 굴려 온 요청이면 그 결과를 쓴다(2026-11-29).
+    amount = request.rolled ? amount : 1;
+    warnings.push(`투지가 0이므로 의지 차감 10으로 의지 ${amount}칸을 깎습니다(전투당 한 번).`);
   }
   if (profile.max[axis] == null) return result();
   if (axis === '의지' && direction === '차감' && number === 10) {
