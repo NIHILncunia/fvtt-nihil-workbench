@@ -19,6 +19,7 @@ import { planSceneShots, shotCropRect } from './scene-shots.mjs';
 import { combatCardHtml, combatStartHtml, replayOrders, replayStepsFromRecord, summarizeCombat } from './combat-replay.mjs';
 import { combatRecordFolder } from './combat-recorder.mjs';
 import { buildChatLogDocument } from './document.mjs';
+import { encodeCanvas, openAvifPool } from './image-encode.mjs';
 import { sceneBackgroundSource } from '../shared/compat.mjs';
 
 export { sceneBackgroundSource };
@@ -44,18 +45,25 @@ function blobToDataUrl(blob) {
   });
 }
 
-function canvasToDataUrl(
-  canvas,
-  quality = 0.86,
-) {
-  return new Promise((resolve) => canvas.toBlob(
-    (blob) => {
-      if (!blob) return resolve(null);
-      blobToDataUrl(blob).then(resolve, () => resolve(null));
-    },
-    'image/webp',
-    quality,
-  ));
+// 내보내는 동안만 여는 AVIF 워커 묶음과, 같은 그림을 두 번 인코딩하지 않기 위한 기억(2026-11-29).
+let activeAvif = null;
+const encodeStats = { avif: 0, webp: 0 };
+const shrunkCache = new Map();
+const sceneShotCache = new Map();
+
+/** 캔버스를 AVIF(못 쓰면 WebP) data URL로. 실패하면 null. */
+async function canvasToDataUrl(canvas) {
+  try {
+    const encoded = await encodeCanvas(
+      canvas,
+      { avif: activeAvif },
+    );
+    if (!encoded) return null;
+    encodeStats[encoded.format] += 1;
+    return await blobToDataUrl(encoded.blob);
+  } catch {
+    return null;
+  }
 }
 
 const bitmapCache = new Map();
@@ -76,8 +84,27 @@ async function loadBitmap(src) {
   return bitmapCache.get(url);
 }
 
-/** 크기를 줄인 WebP data URL. square면 가운데를 정사각으로 자른다. 실패하면 null. */
-async function shrunkDataUrl(
+/** 크기를 줄인 AVIF(못 쓰면 WebP) data URL. square면 가운데를 정사각으로 자른다. 실패하면 null. */
+function shrunkDataUrl(
+  src,
+  maxSize,
+  { square = false } = {},
+) {
+  const key = `${src}|${maxSize}|${square ? 1 : 0}`;
+  if (!shrunkCache.has(key)) {
+    shrunkCache.set(
+      key,
+      encodeShrunk(
+        src,
+        maxSize,
+        { square },
+      ),
+    );
+  }
+  return shrunkCache.get(key);
+}
+
+async function encodeShrunk(
   src,
   maxSize,
   { square = false } = {},
@@ -157,13 +184,41 @@ async function renderSceneShot(
   const bitmap = scene ? await loadBitmap(sceneBackgroundSource(scene, shot.levelId)) : null;
   if (!bitmap) return null;
   const rect = shotCropRect(shot, scene.dimensions, bitmap);
+  // 같은 장면의 같은 자리는 한 번만 그리고 인코딩한다(같은 컷이 되풀이되던 문제, 2026-11-29).
+  const key = [
+    shot.sceneId,
+    shot.levelId ?? '',
+    Math.round(rect.x),
+    Math.round(rect.y),
+    Math.round(rect.width),
+    Math.round(rect.height),
+    maxWidth,
+  ].join('|');
+  if (!sceneShotCache.has(key)) {
+    sceneShotCache.set(
+      key,
+      drawSceneShot(
+        bitmap,
+        rect,
+        maxWidth,
+      ),
+    );
+  }
+  const dataUrl = await sceneShotCache.get(key);
+  return dataUrl ? { dataUrl, name: sceneName(scene) } : null;
+}
+
+function drawSceneShot(
+  bitmap,
+  rect,
+  maxWidth,
+) {
   const scale = Math.min(1, maxWidth / rect.width);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(rect.width * scale));
   canvas.height = Math.max(1, Math.round(rect.height * scale));
   canvas.getContext('2d').drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
-  const dataUrl = await canvasToDataUrl(canvas);
-  return dataUrl ? { dataUrl, name: sceneName(scene) } : null;
+  return canvasToDataUrl(canvas);
 }
 
 /** 전투 기록 리플레이 HTML. 지도가 없으면 null. */
@@ -363,6 +418,11 @@ export async function exportChatLog({
   if (!rows.length) throw new Error('고른 범위에 메시지가 없습니다.');
   const notice = progressNotice(`채팅 ${rows.length.toLocaleString()}건을 그리는 중입니다.`);
   const step = (pct, text) => notice.update({ pct, message: text });
+  shrunkCache.clear();
+  sceneShotCache.clear();
+  encodeStats.avif = 0;
+  encodeStats.webp = 0;
+  activeAvif = openAvifPool();
   try {
     // 1. 메시지 → 항목
     const entries = [];
@@ -524,8 +584,13 @@ export async function exportChatLog({
     const name = sanitizeChatLogFileName(filename) || defaultChatLogFileName(docTitle, first, last, { publicCopy });
     const size = downloadHtml(name, html);
     step(1, `${name}(${(size / 1024 / 1024).toFixed(1)}MB)을 받았습니다.`);
-    return { filename: name, size, messages: entries.length, skipped, scenes: sceneCount, combats: combatCount, images: imageCount, whispers: whisperCount };
+    return { filename: name, size, messages: entries.length, skipped, scenes: sceneCount, combats: combatCount, images: imageCount, whispers: whisperCount, formats: { ...encodeStats } };
   } finally {
+    activeAvif?.close();
+    activeAvif = null;
+    shrunkCache.clear();
+    sceneShotCache.clear();
+    bitmapCache.clear();
     setTimeout(() => notice.remove?.(), 4000);
   }
 }

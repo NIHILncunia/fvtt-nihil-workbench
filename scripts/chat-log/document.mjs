@@ -1,6 +1,7 @@
 // 채팅 로그 HTML 문서 틀(2026-11-28): 하트 로그 본문 + 머리말·목차·찾기 + 장면 패널 + 리플레이.
 import { escapeHtml, scriptJson } from './shared.mjs';
 import { replayRuntimeSource } from './combat-replay.mjs';
+import { groupInlineStyles, placeImages, sharedImagesScript } from './compact.mjs';
 
 function logCss() {
   return `
@@ -251,8 +252,13 @@ export function buildChatLogDocument({
   hasReplay = false,
   footer = '',
 }) {
-  let html = body;
-  for (const [placeholder, dataUrl] of Object.entries(images)) html = html.split(placeholder).join(dataUrl);
+  // 스타일 묶기는 그림을 채우기 전에 한다(data URL을 훑지 않도록).
+  const grouped = groupInlineStyles(body);
+  const { html, shared } = placeImages(
+    grouped.html,
+    images,
+  );
+  const hasShared = Object.keys(shared).length > 0;
   const rootVariables = Object.entries(portraits).map(([name, dataUrl]) => (dataUrl ? `${name}:url("${dataUrl}");` : `${name}:none;`)).join('');
   return `<!doctype html>
 <html lang="ko">
@@ -262,7 +268,7 @@ export function buildChatLogDocument({
 <title>${escapeHtml(title)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" media="print" onload="this.media='all'">
-<style>${logCss()}</style>
+<style>${logCss()}${grouped.css ? `\n${grouped.css}` : ''}</style>
 ${rootVariables ? `<style>:root{${rootVariables}}</style>` : ''}
 </head>
 <body>
@@ -279,6 +285,7 @@ ${html}
 </main>
 ${footer ? `<p class="hx-foot">${escapeHtml(footer)}</p>` : ''}
 <div id="img-zoom" aria-hidden="true"></div>
+${hasShared ? `<script type="application/json" id="hx-img-data">${scriptJson(shared)}</script>\n<script>${sharedImagesScript()}</script>` : ''}
 ${hasScenes ? '<aside id="scene-panel" aria-label="현재 장면"><div class="scene-panel-frame"><img alt=""></div><div class="scene-panel-caption"><b></b><span>휠: 확대 · 끌기: 이동 · 더블클릭: 원래대로</span></div></aside>' : ''}
 <script>${pageScript()}</script>
 ${hasReplay ? `<script>${replayRuntimeSource()}</script>` : ''}
