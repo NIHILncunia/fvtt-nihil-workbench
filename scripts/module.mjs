@@ -20,7 +20,7 @@ import {
   syncUpdatedItem,
   syncUpdatedItemEffect,
 } from './workbench/workbench-app.mjs';
-import { injectSettingsWorkbenchButton, openWorkbenchLauncher } from './workbench/launcher-app.mjs';
+import { groupSettingsWorkbenchButtons, injectSettingsWorkbenchButton, openWorkbenchLauncher } from './workbench/launcher-app.mjs';
 import { installAutoAnimationsWorldEffectGuard } from './workbench/autoanimations-compat.mjs';
 import { openCompendiumWorkbench, refreshCompendiumWorkbench } from './workbench/compendium-workbench-app.mjs';
 import { content } from './content/index.mjs';
@@ -290,7 +290,10 @@ function registerSettingsRenderHook() {
     injectSettingsResourceButton(html);
     injectSettingsChatLogButton(html);
     // The resource manager may insert its button later in the same hook dispatch.
-    queueMicrotask(() => injectSettingsWorkbenchButton(html));
+    queueMicrotask(() => {
+      injectSettingsWorkbenchButton(html);
+      groupSettingsWorkbenchButtons(html);
+    });
   }
   );
   settingsRenderHookRegistered = true;

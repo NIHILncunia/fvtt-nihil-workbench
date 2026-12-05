@@ -150,3 +150,22 @@ export function injectSettingsWorkbenchButton(html) {
   }
   return true;
 }
+
+/** Group the settings actions, including the v13 resource button. */
+export function groupSettingsWorkbenchButtons(html) {
+  const root = html?.querySelector ? html : html?.[0];
+  const workbench = root?.querySelector('[data-action="open-ncm-workbench"]');
+  const chatLog = root?.querySelector('[data-action="open-ncm-chat-log"]');
+  if (!workbench || !chatLog) return;
+  const resource = root.querySelector('[data-action="open-ncm-resource-manager"]')
+    ?? root.querySelector('[data-action="open-luxterra-resource-manager"]');
+  let group = root.querySelector('.ncm-settings-tools');
+  if (!group) {
+    group = root.ownerDocument.createElement('div');
+    group.className = 'ncm-settings-tools';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', '워크벤치 도구');
+    workbench.before(group);
+  }
+  group.append(...[workbench, resource, chatLog].filter(Boolean));
+}

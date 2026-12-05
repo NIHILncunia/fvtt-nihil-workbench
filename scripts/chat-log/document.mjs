@@ -3,6 +3,24 @@ import { escapeHtml, scriptJson } from './shared.mjs';
 import { replayRuntimeSource } from './combat-replay.mjs';
 import { groupInlineStyles, placeImages, sharedImagesScript } from './compact.mjs';
 
+export const replayDetailsCss = `
+  .log-replay-order { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+  .log-replay-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border: 1px solid #d9cfbb; border-radius: 999px; background: #fff; font-size: 12px; position: relative; }
+  .log-replay-chip img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+  .log-replay-chip.side-1 { border-color: #9fd3a4; }
+  .log-replay-chip.side--1 { border-color: #f1a5a5; }
+  .log-replay-chip.is-active { background: #fff3bf; border-color: #f0b400; font-weight: 700; }
+  .log-replay-chip.is-down { opacity: .5; text-decoration: line-through; }
+  .log-replay-chip .hp { width: 28px; height: 4px; background: #ddd; border-radius: 2px; overflow: hidden; }
+  .log-replay-chip .hp i { display: block; height: 100%; background: #40c057; }
+  .log-replay-caption { min-height: 1.6em; padding: 4px 8px; border-radius: 5px; background: #2a2015; color: #f5ecd8; font-size: 13.5px; }
+  .log-replay-recent { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12.5px; color: #6a5c47; }
+  .log-replay-recent li { padding: 1px 8px; }
+  .log-replay-recent li.is-now { color: #2a2015; font-weight: 600; }
+  .log-replay-recent li.type-damage, .log-replay-recent li.type-down, .log-replay-recent li.type-defeated { color: #a61e1e; }
+  .log-replay-recent li.type-heal { color: #2b8a3e; }
+`;
+
 function logCss() {
   return `
   * { box-sizing: border-box; }
@@ -79,21 +97,7 @@ function logCss() {
   .log-replay-bar input[type=range] { flex: 1 1 140px; min-width: 110px; }
   .log-replay-bar select { height: 28px; border: 1px solid #cfc5b0; border-radius: 5px; background: #fff; }
   .log-replay-label { font-size: 12.5px; color: #6a5c47; white-space: nowrap; }
-  .log-replay-order { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
-  .log-replay-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border: 1px solid #d9cfbb; border-radius: 999px; background: #fff; font-size: 12px; position: relative; }
-  .log-replay-chip img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
-  .log-replay-chip.side-1 { border-color: #9fd3a4; }
-  .log-replay-chip.side--1 { border-color: #f1a5a5; }
-  .log-replay-chip.is-active { background: #fff3bf; border-color: #f0b400; font-weight: 700; }
-  .log-replay-chip.is-down { opacity: .5; text-decoration: line-through; }
-  .log-replay-chip .hp { width: 28px; height: 4px; background: #ddd; border-radius: 2px; overflow: hidden; }
-  .log-replay-chip .hp i { display: block; height: 100%; background: #40c057; }
-  .log-replay-caption { min-height: 1.6em; padding: 4px 8px; border-radius: 5px; background: #2a2015; color: #f5ecd8; font-size: 13.5px; }
-  .log-replay-recent { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12.5px; color: #6a5c47; }
-  .log-replay-recent li { padding: 1px 8px; }
-  .log-replay-recent li.is-now { color: #2a2015; font-weight: 600; }
-  .log-replay-recent li.type-damage, .log-replay-recent li.type-down, .log-replay-recent li.type-defeated { color: #a61e1e; }
-  .log-replay-recent li.type-heal { color: #2b8a3e; }
+  ${replayDetailsCss}
   /* 넓은 화면(2026-11-29): 리플레이는 왼쪽 패널에서만 재생하고 본문에는 자리 표시만 남긴다. */
   #scene-panel .scene-panel-replay { display: none; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 14px; background: #f7f5ef; color: #3f3a30; font-size: 13.5px; }
   #scene-panel.show-replay .scene-panel-replay { display: block; }
@@ -296,6 +300,16 @@ function tocHtml(toc) {
   return `<details class="hx-toc"><summary>목차</summary><ul class="hx-toc-list">${items}</ul></details>`;
 }
 
+function logTools(toc, hasWhispers) {
+  return `<nav class="hx-bar" aria-label="로그 도구">
+  ${tocHtml(toc)}
+  <input id="hx-search" type="search" placeholder="이름·대사 찾기 (Enter: 다음)" aria-label="이름·대사 찾기">
+  <button id="hx-prev" type="button" title="이전 찾은 곳">▲</button><button id="hx-next" type="button" title="다음 찾은 곳">▼</button>
+  <span id="hx-count" class="hx-count" role="status"></span>
+  ${hasWhispers ? '<label><input id="hx-hide-whispers" type="checkbox"> 귓속말 숨기기</label>' : ''}
+</nav>`;
+}
+
 /**
  * 문서 전체. body는 하트 로그 본문(그림 자리표가 든 HTML), images는 { 자리표: dataUrl },
  * portraits는 { CSS 변수: dataUrl }.
@@ -311,6 +325,7 @@ export function buildChatLogDocument({
   hasScenes = false,
   hasReplay = false,
   footer = '',
+  compact = false,
 }) {
   // 스타일 묶기는 그림을 채우기 전에 한다(data URL을 훑지 않도록).
   const grouped = groupInlineStyles(body);
@@ -333,20 +348,14 @@ ${rootVariables ? `<style>:root{${rootVariables}}</style>` : ''}
 </head>
 <body>
 <header class="log-head"><h1>${escapeHtml(title)}</h1>${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ''}</header>
-<nav class="hx-bar" aria-label="로그 도구">
-  ${tocHtml(toc)}
-  <input id="hx-search" type="search" placeholder="이름·대사 찾기 (Enter: 다음)" aria-label="이름·대사 찾기">
-  <button id="hx-prev" type="button" title="이전 찾은 곳">▲</button><button id="hx-next" type="button" title="다음 찾은 곳">▼</button>
-  <span id="hx-count" class="hx-count" role="status"></span>
-  ${hasWhispers ? '<label><input id="hx-hide-whispers" type="checkbox"> 귓속말 숨기기</label>' : ''}
-</nav>
+${compact ? '' : logTools(toc, hasWhispers)}
 <main class="log-body">
 ${html}
 </main>
 ${footer ? `<p class="hx-foot">${escapeHtml(footer)}</p>` : ''}
 <div id="img-zoom" aria-hidden="true"></div>
 ${hasShared ? `<script type="application/json" id="hx-img-data">${scriptJson(shared)}</script>\n<script>${sharedImagesScript()}</script>` : ''}
-${hasScenes || hasReplay ? '<aside id="scene-panel" aria-label="현재 장면"><div class="scene-panel-frame"><img alt=""></div><div class="scene-panel-replay"></div><div class="scene-panel-caption"><b></b><span>휠: 확대 · 끌기: 이동 · 더블클릭: 원래대로</span></div></aside>' : ''}
+${!compact && (hasScenes || hasReplay) ? '<aside id="scene-panel" aria-label="현재 장면"><div class="scene-panel-frame"><img alt=""></div><div class="scene-panel-replay"></div><div class="scene-panel-caption"><b></b><span>휠: 확대 · 끌기: 이동 · 더블클릭: 원래대로</span></div></aside>' : ''}
 <script>${pageScript()}</script>
 ${hasReplay ? `<script>${replayRuntimeSource()}</script>` : ''}
 </body>

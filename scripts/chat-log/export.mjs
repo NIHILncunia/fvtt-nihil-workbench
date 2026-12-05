@@ -16,9 +16,9 @@ import {
 } from './shared.mjs';
 import { dayDividerHtml, entryToHeartHtml, messageToEntry, visibleToPlayers } from './heart-format.mjs';
 import { isPublicSceneToken, planSceneShots, shotCropRect } from './scene-shots.mjs';
-import { combatCardHtml, combatStartHtml, replayOrders, replayStepsFromRecord, summarizeCombat } from './combat-replay.mjs';
+import { combatCardHtml, combatStartHtml, replayOrders, replayRuntimeSource, replayStepsFromRecord, summarizeCombat } from './combat-replay.mjs';
 import { combatRecordFolder } from './combat-recorder.mjs';
-import { buildChatLogDocument } from './document.mjs';
+import { buildChatLogDocument, replayDetailsCss } from './document.mjs';
 import { encodeCanvas, openAvifPool } from './image-encode.mjs';
 import { sceneBackgroundSource } from '../shared/compat.mjs';
 
@@ -458,7 +458,64 @@ export function chatLogRows(
     whisper: Boolean(message.whisper?.length),
   }));
   return selectChatRows(rows, { start, end, includeWhispers: includeWhispers && !publicCopy })
+    .filter((row) => row.message.flags?.[CREATED_GALLERY_ID]?.tomitakeReview?.status !== 'pending')
     .filter((row) => !publicCopy || visibleToPlayers(row.message));
+}
+
+async function buildCreatedGalleryDocument({
+  entries,
+  before,
+  after,
+  title,
+  date,
+  maxImageSize,
+  onProgress,
+}) {
+  const game = globalThis.game;
+  if (!game.modules?.get(CREATED_GALLERY_ID)?.active || entries.some((entry) => !entry.element)) return null;
+  try {
+    const base = '../../../created-gallery/scripts/fvtt/';
+    const [renderer, replay] = await Promise.all([
+      import(new URL(base + 'chat-archive-export.js', import.meta.url).href),
+      import(new URL(base + 'combat-replay.js', import.meta.url).href),
+    ]);
+    const inserts = new Map(before);
+    if (after.length) inserts.set(-1, after.join(''));
+    const gmNames = ['DM', 'Gamemaster', 'GM', 'GM(2)', 'claude'];
+    const portraits = {};
+    for (const user of game.users?.contents ?? []) {
+      if (!user.isGM) continue;
+      gmNames.push(user.name);
+      if (user.avatar && user.avatar !== 'icons/svg/mystery-man.svg') portraits[user.name] = user.avatar;
+    }
+    const result = await renderer.buildSelfContainedChatHtml({
+      title,
+      date,
+      gmNames,
+      portraits,
+      inserts,
+      messageElements: entries.map((entry) => entry.element),
+      timestamps: entries.map((entry) => entry.timestamp),
+      imageMaxSize: maxImageSize,
+      avatarMaxSize: 320,
+      onProgress,
+    });
+    if (!result.html.includes('class="cgx-log-time"')) return null;
+    const hasReplay = [...before.values(), ...after].some((part) => part.includes('log-replay-data'));
+    if (hasReplay) {
+      // This document contains Workbench's v2 battle data.
+      const galleryRuntime = '<script>' + replay.replayRuntimeSource() + '</script>';
+      if (!result.html.includes(galleryRuntime)) return null;
+      result.html = result.html.replace(
+        galleryRuntime,
+        () => '<style>' + replayDetailsCss + '</style><script>' + replayRuntimeSource() + '</script>',
+      );
+    }
+    return result;
+  } catch (error) {
+    console.warn(CHAT_LOG_MODULE_ID + ' | Created Gallery HTML을 만들지 못해 워크벤치 형식으로 저장합니다.', error);
+    return null;
+  }
 }
 
 /**
@@ -471,7 +528,7 @@ export async function exportChatLog({
   title = '',
   publicCopy = false,
   includeWhispers = true,
-  withScenes = true,
+  withScenes = false,
   withCombats = true,
   maxImageSize = 1600,
   filename = '',
@@ -504,7 +561,7 @@ export async function exportChatLog({
       }
       const entry = messageToEntry(row.message, element, { publicCopy });
       if (entry.skipped) skipped[entry.skipped] = (skipped[entry.skipped] ?? 0) + 1;
-      else entries.push({ ...entry, message: row.message });
+      else entries.push({ ...entry, message: row.message, element });
       if (index % 25 === 0) step((index / rows.length) * 0.5, `채팅 그리는 중 ${index.toLocaleString()} / ${rows.length.toLocaleString()}`);
     }
     if (!entries.length) throw new Error('내보낼 메시지가 없습니다(모두 건너뛰었습니다).');
@@ -533,7 +590,7 @@ export async function exportChatLog({
     entries.forEach((entry, index) => {
       const day = formatDateKey(entry.timestamp);
       if (day !== previousDay) {
-        addBefore(index, dayDividerHtml(day, `${formatDayLabel(day)} ${formatShortClock(entry.timestamp)}`));
+        if (withScenes) addBefore(index, dayDividerHtml(day, `${formatDayLabel(day)} ${formatShortClock(entry.timestamp)}`));
         toc.push({ type: 'day', anchor: `d-${day}`, label: formatDayLabel(day), time: formatShortClock(entry.timestamp), order: index, sub: 0 });
         previousDay = day;
       }
@@ -549,10 +606,10 @@ export async function exportChatLog({
         combatCount += 1;
         const anchor = `c-${combatCount}`;
         step(0.55, `전투 리플레이를 만드는 중 (${combatCount})`);
-        const replayHtml = withScenes ? await buildReplayHtml(record).catch((error) => {
+        const replayHtml = await buildReplayHtml(record).catch((error) => {
           console.warn(`${CHAT_LOG_MODULE_ID} | 리플레이를 만들지 못했습니다.`, error);
           return null;
-        }) : null;
+        });
         const startIndex = entries.findIndex((entry) => entry.timestamp >= record.startedAt);
         if (startIndex > 0) addBefore(startIndex, combatStartHtml(summary, `${anchor}-start`));
         const endIndex = entries.findIndex((entry) => entry.timestamp > (record.endedAt ?? record.startedAt));
@@ -577,6 +634,30 @@ export async function exportChatLog({
         images.set(placeholder, { placeholder, dataUrl: image.dataUrl });
         addBefore(shot.start, `<div class="log-scene" id="${anchor}"><img class="log-scene-img" src="${placeholder}" alt="${escapeHtml(image.name)}">${image.name ? `<div class="log-scene-caption">📍 ${escapeHtml(image.name)}</div>` : ''}</div>`);
         toc.push({ type: 'scene', anchor, label: image.name || '장면', time: formatShortClock(entries[shot.start].timestamp), order: shot.start, sub: 1 });
+      }
+    }
+
+    const docTitle = String(title ?? '').trim() || game.world?.title || '채팅 로그';
+    const whisperCount = entries.filter((entry) => entry.kind === 'whisper').length;
+    const name = sanitizeChatLogFileName(filename) || defaultChatLogFileName(docTitle, first, last, { publicCopy });
+    const save = (html) => {
+      const size = downloadHtml(name, html);
+      step(1, `${name}(${(size / 1024 / 1024).toFixed(1)}MB)을 받았습니다.`);
+      return { filename: name, size, messages: entries.length, skipped, scenes: sceneCount, combats: combatCount, images: imageCount, whispers: whisperCount, formats: { ...encodeStats } };
+    };
+    if (!withScenes) {
+      const result = await buildCreatedGalleryDocument({
+        entries,
+        before,
+        after,
+        title: docTitle,
+        date: dateRangeText(first, last) + (publicCopy ? ' · 공개판' : ''),
+        maxImageSize,
+        onProgress: ({ done, total }) => step(0.72 + (done / Math.max(1, total)) * 0.26, `그림 넣는 중 ${done} / ${total}`),
+      });
+      if (result) {
+        imageCount = result.stats.embedded;
+        return save(result.html);
       }
     }
 
@@ -622,8 +703,6 @@ export async function exportChatLog({
     );
 
     // 5. 문서
-    const docTitle = String(title ?? '').trim() || game.world?.title || '채팅 로그';
-    const whisperCount = entries.filter((entry) => entry.kind === 'whisper').length;
     const subtitleParts = [
       `${dateRangeText(first, last)} ${formatShortClock(first)} ~ ${formatShortClock(last)}`,
       `메시지 ${entries.length.toLocaleString()}건`,
@@ -643,12 +722,10 @@ export async function exportChatLog({
       hasWhispers: whisperCount > 0,
       hasScenes: sceneCount > 0,
       hasReplay: out.some((part) => part.includes('log-replay-data')),
+      compact: !withScenes,
       footer: `Nihil Workbench 채팅 로그 · ${game.world?.title ?? ''} · 내보낸 시각 ${formatDateKey(now)} ${formatClock(now)} (한국 표준시)`,
     });
-    const name = sanitizeChatLogFileName(filename) || defaultChatLogFileName(docTitle, first, last, { publicCopy });
-    const size = downloadHtml(name, html);
-    step(1, `${name}(${(size / 1024 / 1024).toFixed(1)}MB)을 받았습니다.`);
-    return { filename: name, size, messages: entries.length, skipped, scenes: sceneCount, combats: combatCount, images: imageCount, whispers: whisperCount, formats: { ...encodeStats } };
+    return save(html);
   } finally {
     activeAvif?.close();
     activeAvif = null;

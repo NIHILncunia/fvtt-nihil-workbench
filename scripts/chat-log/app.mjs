@@ -41,7 +41,7 @@ function dialogContent(
   const row = 'display:grid;gap:4px';
   return `
   <div class="ncm-chat-log" style="display:grid;gap:10px">
-    <p style="margin:0">채팅을 RP 로그(하트 형식) HTML 하나로 받습니다. 장면 지도, 전투 요약·리플레이, 날짜별 구분과 목차가 들어갑니다. 원본 메시지는 바꾸지 않습니다. 시각은 한국 표준시입니다.</p>
+    <p style="margin:0">채팅을 하트 형식 HTML로 내보냅니다. 시각은 한국 표준시이고 전투 리플레이는 본문에서 재생합니다.</p>
     <label style="${row}">로그 제목<input name="title" type="text" placeholder="예: 센트럴 워치 4 늑대와 소녀"></label>
     <label style="${row}">날짜
       <select name="day">
@@ -58,7 +58,6 @@ function dialogContent(
       <legend>담을 것</legend>
       <label><input name="publicCopy" type="checkbox"> 플레이어 공개판(귓속말·GM 전용 굴림·숨긴 전투원 빼기)</label>
       <label><input name="whispers" type="checkbox" checked> 귓속말 포함</label>
-      <label><input name="withScenes" type="checkbox" checked> 장면 지도(장면이 바뀌거나 자리를 옮길 때마다)</label>
       <label><input name="withCombats" type="checkbox" checked> 전투 요약과 리플레이</label>
       <label style="display:inline-flex;gap:6px;align-items:center">큰 그림 최대
         <select name="maxSize" style="width:auto">
@@ -84,7 +83,6 @@ function readForm(root) {
     ),
     publicCopy: value('publicCopy').checked,
     includeWhispers: value('whispers').checked,
-    withScenes: value('withScenes').checked,
     withCombats: value('withCombats').checked,
     maxImageSize: Number(value('maxSize').value) || 1600,
     filename: value('filename').value,
@@ -149,7 +147,7 @@ function wireDialog(
     if (['title'].includes(event.target?.name)) refresh();
   });
   root.addEventListener('change', (event) => {
-    if (['publicCopy', 'whispers', 'withScenes', 'withCombats', 'maxSize'].includes(event.target?.name)) refresh();
+    if (['publicCopy', 'whispers', 'withCombats', 'maxSize'].includes(event.target?.name)) refresh();
   });
   applyDay();
   refresh();
@@ -199,7 +197,7 @@ export async function openChatLogExport() {
           try {
             const result = await exportChatLog(form);
             const skipped = Object.values(result.skipped).reduce((sum, count) => sum + count, 0);
-            globalThis.ui?.notifications?.info(`${result.filename} 받기 완료 — 메시지 ${result.messages.toLocaleString()}건, 장면 ${result.scenes}, 전투 ${result.combats}${skipped ? `, 건너뜀 ${skipped}건` : ''}`);
+            globalThis.ui?.notifications?.info(`${result.filename} 받기 완료 — 메시지 ${result.messages.toLocaleString()}건, 전투 ${result.combats}${skipped ? `, 건너뜀 ${skipped}건` : ''}`);
           } catch (error) {
             console.error('nihil-compendium-module | 채팅 로그 내보내기 실패', error);
             globalThis.ui?.notifications?.error(`채팅 로그 내보내기 실패: ${error?.message ?? error}`);
