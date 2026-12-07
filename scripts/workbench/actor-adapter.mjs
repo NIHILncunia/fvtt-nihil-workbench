@@ -297,6 +297,9 @@ export function buildActorCreateSource(type, form = {}) {
     folder: text(form.folderId) || null,
     prototypeToken: buildPrototypeTokenSource(form),
   };
+  if (type === 'npc') {
+    result.system = { attributes: { hp: { value: 10, max: 10 } } };
+  }
   const img = text(form.img);
   if (img) result.img = img;
   return result;

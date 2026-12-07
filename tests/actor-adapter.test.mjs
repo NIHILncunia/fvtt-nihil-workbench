@@ -188,7 +188,7 @@ test(
 }
 );
 
-test('Actor Adapter creates only the requested supported Actor type', async () => {
+test('Actor Adapter gives only new NPCs a starting HP of 10', async () => {
   const { buildActorCreateSource } = await loadAdapter();
 
   assert.deepEqual(buildActorCreateSource('npc', {
@@ -201,7 +201,17 @@ test('Actor Adapter creates only the requested supported Actor type', async () =
     folder: 'folder-1',
     img: 'icons/svg/monster.svg',
     prototypeToken: { name: '빈 NPC' },
+    system: { attributes: { hp: { value: 10, max: 10 } } },
   });
+  assert.deepEqual(
+    buildActorCreateSource('character', { name: '새 PC' }),
+    {
+      type: 'character',
+      name: '새 PC',
+      folder: null,
+      prototypeToken: { name: '새 PC' },
+    },
+  );
   assert.throws(
     () => buildActorCreateSource('vehicle', { name: '수레' }),
     /지원하지 않는 Actor 유형/,
