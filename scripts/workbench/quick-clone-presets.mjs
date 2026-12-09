@@ -1,6 +1,7 @@
 // 몬스터 간이 복제 · 클래스 프리셋(2026-12-09).
 // 정본: 데이터센터 「클래스 몬스터 프리셋 추천 (5.5 기준)」. 무기·특성은 이름으로 찾는다.
-// 찾는 순서: 근거 몬스터(dnd5e.actors24)의 소유 항목 → dnd5e.monsterfeatures24 → 공통 인간형 몬스터 → 장비(dnd5e.equipment24·dnd5e.items).
+// 찾는 순서: 근거 몬스터(dnd5e.actors24)의 소유 항목 → dnd5e.monsterfeatures24 → 공통 인간형 몬스터 → 장비(dnd5e.equipment24·dnd5e.items)
+// → 월드 아이템 → 월드 NPC의 소유 항목.
 
 export const QUICK_CLONE_PRESETS = Object.freeze([
   { group: '파이터', name: '방패병', weapons: ['Spear', 'Shield', 'Javelin'], features: ['Parry', 'Pack Tactics'], sources: ['Guard', 'Warrior Infantry', 'Gladiator'] },
@@ -129,6 +130,26 @@ async function itemFromMonsters(
   return null;
 }
 
+function collection(values) {
+  if (!values) return [];
+  if (Array.isArray(values)) return values;
+  if (typeof values.values === 'function') return Array.from(values.values());
+  return Array.from(values);
+}
+
+/** 컴펜디움에 없으면 월드 아이템 목록, 그다음 월드 NPC의 소유 항목에서 찾는다(SRD 밖 책의 특성). */
+function worldItem(name) {
+  const game = globalThis.game;
+  const item = collection(game?.items).find((candidate) => nameMatches(candidate, name));
+  if (item) return { document: item, from: '월드 아이템' };
+  for (const actor of collection(game?.actors)) {
+    if (actor?.type !== 'npc') continue;
+    const owned = collection(actor.items).find((candidate) => nameMatches(candidate, name));
+    if (owned) return { document: owned, from: `월드 · ${actor.name}` };
+  }
+  return null;
+}
+
 /**
  * 프리셋의 무기·특성을 찾는다. 원본 액터에 이미 같은 이름이 있으면 건너뛴다.
  * @returns {{found: object[], missing: string[], existing: string[]}}
@@ -157,6 +178,7 @@ export async function resolvePreset(
       const document = await packItem(FEATURE_PACKS, name);
       if (document) result = { document, from: '몬스터 특성' };
     }
+    result ??= worldItem(name);
     if (!result) missing.push(name);
     // 같은 이름이라도 종류가 다르면(예: Shield 주문과 Shield 방패) 다른 항목으로 본다.
     else if (existingNames.has(`${result.document.type}:${normalize(name)}`)) existing.push(name);

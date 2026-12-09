@@ -219,6 +219,10 @@ test('presets resolve from the source monster first, then monster features, then
       ['Pack Tactics', '몬스터 특성'],
     ]);
     assert.deepEqual(result.existing, ['Shield']);
+    globalThis.game.items = [];
+    globalThis.game.actors = [{ type: 'npc', name: '도적', items: [doc('암습 (Sneak Attack)', { type: 'feat' })] }];
+    const spy = await presets.resolvePreset(presets.findPreset('로그:첩자'), new Set());
+    assert.deepEqual(spy.found.find((entry) => entry.name === 'Sneak Attack')?.from, '월드 · 도적');
     assert.deepEqual(result.missing, []);
     const data = presets.itemCreateData(result.found[0].document);
     assert.equal(data._id, undefined);
