@@ -14,6 +14,14 @@ import {
 } from './quick-clone-rules.mjs';
 import { readQuickCloneRules } from './quick-clone-settings.mjs';
 import { applyDamageScaling, attackDamageEntries, planDamageScaling } from './quick-clone-damage.mjs';
+import {
+  QUICK_CLONE_PRESETS,
+  existingItemNames,
+  findPreset,
+  itemCreateData,
+  presetKey,
+  resolvePreset,
+} from './quick-clone-presets.mjs';
 
 const MODULE_ID = 'nihil-compendium-module';
 const DIALOG_ID = 'ncm-quick-clone';
@@ -196,6 +204,17 @@ function attackRows(attacks) {
       </ul>`;
 }
 
+function presetOptions() {
+  const groups = new Map();
+  for (const preset of QUICK_CLONE_PRESETS) {
+    if (!groups.has(preset.group)) groups.set(preset.group, []);
+    groups.get(preset.group).push(preset);
+  }
+  return Array.from(groups, ([group, presets]) => `<optgroup label="${escapeHtml(group)}">${presets.map((preset) => (
+    `<option value="${escapeHtml(presetKey(preset))}">${escapeHtml(preset.name)} — ${escapeHtml([...preset.weapons, ...preset.features].join(', '))}</option>`
+  )).join('')}</optgroup>`).join('');
+}
+
 function dialogContent(
   state,
   attacks = [],
@@ -241,6 +260,16 @@ function dialogContent(
     <section class="ncm-workbench__card">
       <h3>무기 피해 맞춤 <span>공격 1회 목표 = 피해/라운드 ÷ 공격 수, 주사위 종류는 두고 개수만 바꿉니다</span></h3>
       ${attackRows(attacks)}
+    </section>
+    <section class="ncm-workbench__card">
+      <h3>특성·무기 추가 <span>프리셋에서 고르거나 컴펜디움·사이드바의 아이템을 끌어다 놓습니다. 추가한 무기도 같은 목표 피해로 맞춥니다</span></h3>
+      <div class="ncm-quick-clone__row">
+        <label>클래스 프리셋<select name="preset">${presetOptions()}</select></label>
+        <button type="button" data-quick-clone="add-preset"><i class="fa-solid fa-plus" aria-hidden="true"></i> 프리셋 추가</button>
+      </div>
+      <p class="ncm-quick-clone__hint" data-preset-status></p>
+      <ul class="ncm-quick-clone__list" data-additions></ul>
+      <div class="ncm-quick-clone__drop" data-drop><i class="fa-solid fa-hand-pointer" aria-hidden="true"></i> 아이템을 여기에 끌어다 놓으세요</div>
     </section>
     <section class="ncm-workbench__card">
       <h3>직접 보정 <span>±N</span></h3>
@@ -352,17 +381,133 @@ function wireDialog(
   };
   root.addEventListener('change', update);
   root.addEventListener('input', update);
-  root.addEventListener('click', (event) => {
-    const action = event.target?.closest?.('[data-quick-clone]')?.dataset.quickClone;
+  root.addEventListener('click', async (event) => {
+    const button = event.target?.closest?.('[data-quick-clone]');
+    const action = button?.dataset.quickClone;
     if (!action) return;
     event.preventDefault();
+    if (action === 'add-preset') {
+      await addPreset(root, context, button);
+      return;
+    }
+    if (action === 'remove-addition') {
+      context.additions = context.additions.filter((addition) => addition.id !== button.dataset.id);
+      renderAdditions(root, context);
+      return;
+    }
     context.state = rerollQuickClone(context.state, context.rules, {
       hp: action === 'reroll-hp',
       damage: action === 'reroll-damage',
     });
     update();
   });
+  const drop = root.querySelector('[data-drop]');
+  root.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    drop?.classList.add('is-over');
+  });
+  root.addEventListener('dragleave', (event) => {
+    if (!root.contains(event.relatedTarget)) drop?.classList.remove('is-over');
+  });
+  root.addEventListener('drop', async (event) => {
+    event.preventDefault();
+    drop?.classList.remove('is-over');
+    await addDroppedItem(root, context, event);
+  });
+  renderAdditions(root, context);
   update();
+}
+
+function setPresetStatus(
+  root,
+  text,
+) {
+  const status = root.querySelector('[data-preset-status]');
+  if (status) status.textContent = text;
+}
+
+function renderAdditions(
+  root,
+  context,
+) {
+  const list = root.querySelector('[data-additions]');
+  if (!list) return;
+  list.innerHTML = context.additions.map((addition) => `
+        <li><img src="${escapeHtml(addition.img || 'icons/svg/item-bag.svg')}" alt="" width="24" height="24">
+          <span>${escapeHtml(addition.name)} <small>${escapeHtml(addition.from)}</small></span>
+          <button type="button" data-quick-clone="remove-addition" data-id="${escapeHtml(addition.id)}" aria-label="${escapeHtml(addition.name)} 빼기"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></li>`).join('');
+}
+
+function additionNames(context) {
+  const names = existingItemNames(context.actor);
+  for (const addition of context.additions) {
+    for (const name of existingItemNames({ items: [{ name: addition.name, type: addition.data?.type, flags: addition.data?.flags }] })) names.add(name);
+  }
+  return names;
+}
+
+let additionCounter = 0;
+
+function pushAddition(
+  context,
+  document,
+  from,
+) {
+  const data = itemCreateData(document);
+  context.additions.push({
+    id: `add-${++additionCounter}`,
+    name: data.name ?? document?.name ?? '',
+    img: data.img ?? '',
+    from,
+    data,
+  });
+}
+
+async function addPreset(
+  root,
+  context,
+  button,
+) {
+  const preset = findPreset(root.querySelector('[name="preset"]')?.value);
+  if (!preset) return;
+  button.disabled = true;
+  setPresetStatus(root, `${preset.name}: 찾는 중…`);
+  try {
+    const { found, missing, existing } = await resolvePreset(preset, additionNames(context));
+    for (const entry of found) pushAddition(context, entry.document, `${preset.name} · ${entry.from}`);
+    renderAdditions(root, context);
+    const parts = [`${preset.name}: ${found.length}개 추가`];
+    if (existing.length) parts.push(`이미 있음 ${existing.join(', ')}`);
+    if (missing.length) parts.push(`컴펜디움에서 못 찾음 ${missing.join(', ')}(끌어다 놓아 추가)`);
+    setPresetStatus(root, parts.join(' · '));
+  } catch (error) {
+    console.error(`${MODULE_ID} | 간이 복제 프리셋을 찾지 못했습니다.`, error);
+    setPresetStatus(root, `${preset.name}: 찾는 중 오류 — ${error?.message ?? error}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function addDroppedItem(
+  root,
+  context,
+  event,
+) {
+  const TextEditor = globalThis.foundry?.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+  const data = TextEditor?.getDragEventData?.(event) ?? {};
+  if (data.type !== 'Item') {
+    setPresetStatus(root, '아이템만 끌어다 놓을 수 있습니다.');
+    return;
+  }
+  const document = data.uuid ? await globalThis.fromUuid?.(data.uuid) : (data.data ?? null);
+  if (!document) {
+    setPresetStatus(root, '끌어다 놓은 아이템을 찾지 못했습니다.');
+    return;
+  }
+  const pack = data.uuid?.startsWith('Compendium.') ? '컴펜디움' : '끌어다 놓음';
+  pushAddition(context, document, pack);
+  renderAdditions(root, context);
+  setPresetStatus(root, `${document.name} 추가`);
 }
 
 /** 확인을 누르면 복제본을 만든다. 원본은 바꾸지 않는다. */
@@ -370,11 +515,19 @@ export async function createQuickClone(
   actor,
   state,
   computed,
+  additions = [],
 ) {
   const overrides = buildQuickCloneOverrides(actor, state, computed);
   const clone = await actor.clone(overrides, { save: true });
   if (!clone) throw new Error('복제본을 만들지 못했습니다.');
   const enabledKeys = new Set((state.attackKeys ?? []).filter((key) => state.scale?.[key] !== false));
+  if (additions.length) {
+    const created = await clone.createEmbeddedDocuments('Item', additions.map((addition) => addition.data));
+    const createdIds = new Set((created ?? []).map((item) => item.id));
+    for (const entry of attackDamageEntries(clone)) {
+      if (createdIds.has(entry.itemId)) enabledKeys.add(entry.key);
+    }
+  }
   if (enabledKeys.size) {
     await applyDamageScaling(
       clone,
@@ -406,6 +559,8 @@ export async function openQuickClone(
   const rules = readQuickCloneRules();
   const attacks = attackDamageEntries(actor);
   const context = {
+    actor,
+    additions: [],
     rules,
     attacks,
     state: { ...rerollQuickClone(quickCloneStateFromActor(actor), rules), attackKeys: attacks.map((attack) => attack.key) },
@@ -433,7 +588,7 @@ export async function openQuickClone(
           try {
             context.state = readState(app.element, context.state);
             context.computed = computeQuickClone(context.state, context.rules);
-            const clone = await createQuickClone(actor, context.state, context.computed);
+            const clone = await createQuickClone(actor, context.state, context.computed, context.additions);
             await app.close();
             if (onCreated) await onCreated(clone);
             else clone.sheet?.render?.(true);

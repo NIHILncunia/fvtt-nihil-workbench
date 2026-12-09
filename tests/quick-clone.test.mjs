@@ -191,3 +191,47 @@ test('damage scaling keeps the die type and changes only the dice count', async 
   assert.equal(updates[1]['system.activities.c1.damage.parts'][1].number, 1);
   assert.equal(claw._source.system.activities.c1.damage.parts[0].number, 2);
 });
+
+test('presets resolve from the source monster first, then monster features, then equipment', async () => {
+  const presets = await import('../scripts/workbench/quick-clone-presets.mjs');
+  const doc = (name, extra = {}) => ({ name, type: extra.type ?? 'weapon', uuid: `uuid-${name}`, toObject: () => ({ _id: 'x', name, folder: 'f', sort: 5, ownership: {}, _stats: { compendiumSource: null }, ...extra }) });
+  const guard = { items: [doc('Spear'), doc('Shield', { type: 'equipment' })] };
+  const pack = (entries, documents) => ({
+    getIndex: async () => entries,
+    getDocument: async (id) => documents[id],
+  });
+  const previous = globalThis.game;
+  globalThis.game = {
+    packs: new Map([
+      ['dnd5e.actors24', pack([{ _id: 'g', name: 'Guard' }], { g: guard })],
+      ['dnd5e.monsterfeatures24', pack([{ _id: 'p', name: 'Parry' }, { _id: 't', name: '전술적 협공 (Pack Tactics)' }], { p: doc('Parry', { type: 'feat' }), t: doc('전술적 협공 (Pack Tactics)', { type: 'feat' }) })],
+      ['dnd5e.equipment24', pack([{ _id: 'j', name: 'Javelin' }], { j: doc('Javelin') })],
+    ]),
+  };
+  try {
+    const preset = presets.findPreset('파이터:방패병');
+    assert.ok(preset);
+    const result = await presets.resolvePreset(preset, presets.existingItemNames({ items: [{ name: '방패 (Shield)', type: 'equipment' }, { name: 'Pack Tactics', type: 'spell' }] }));
+    assert.deepEqual(result.found.map((entry) => [entry.name, entry.from]), [
+      ['Spear', 'Guard'],
+      ['Javelin', '장비'],
+      ['Parry', '몬스터 특성'],
+      ['Pack Tactics', '몬스터 특성'],
+    ]);
+    assert.deepEqual(result.existing, ['Shield']);
+    assert.deepEqual(result.missing, []);
+    const data = presets.itemCreateData(result.found[0].document);
+    assert.equal(data._id, undefined);
+    assert.equal(data.folder, undefined);
+    assert.equal(data._stats.compendiumSource, 'uuid-Spear');
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
+test('every preset follows the recommendation table shape', async () => {
+  const { QUICK_CLONE_PRESETS, presetKey } = await import('../scripts/workbench/quick-clone-presets.mjs');
+  assert.equal(QUICK_CLONE_PRESETS.length, 39);
+  assert.equal(new Set(QUICK_CLONE_PRESETS.map(presetKey)).size, 39);
+  for (const preset of QUICK_CLONE_PRESETS) assert.ok(preset.weapons.length >= 1, preset.name);
+});
