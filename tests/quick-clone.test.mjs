@@ -134,3 +134,60 @@ test('settings form round-trips every rule value', () => {
   assert.equal(crRow(parsed, 20).hpMax, 336);
   assert.ok(Math.abs(parsed.grades.elite.from - 100 / 3) < 0.1);
 });
+
+test('damage scaling keeps the die type and changes only the dice count', async () => {
+  const { attackDamageEntries, damageItemUpdates, planDamageScaling } = await import('../scripts/workbench/quick-clone-damage.mjs');
+  const activities = (list) => new Map(list.map((activity) => [activity.id, activity]));
+  const longsword = {
+    id: 'sword', name: 'Longsword', type: 'weapon',
+    _source: { system: { damage: { base: { number: 1, denomination: 8, bonus: '', custom: { enabled: false } } }, activities: {} } },
+    system: {
+      offersBaseDamage: true,
+      activities: activities([
+        { id: 'a1', type: 'attack', name: '', ability: 'str', damage: { includeBase: true }, labels: { damage: [{ formula: '1d8 + 3' }] } },
+        { id: 'a2', type: 'attack', name: 'Two-handed', ability: 'str', damage: { includeBase: true }, labels: { damage: [{ formula: '1d10 + 3' }] } },
+      ]),
+    },
+  };
+  const claw = {
+    id: 'claw', name: 'Claw', type: 'feat',
+    _source: { system: { activities: { c1: { damage: { parts: [{ number: 2, denomination: 6, bonus: '@mod', custom: { enabled: false } }, { number: 1, denomination: 4, bonus: '' }] } } } } },
+    system: {
+      activities: activities([
+        { id: 'c1', type: 'attack', name: 'Claw', ability: 'dex', damage: { includeBase: false }, labels: { damage: [{ formula: '2d6 + 2' }, { formula: '1d4' }] } },
+      ]),
+    },
+  };
+  const custom = {
+    id: 'odd', name: 'Odd', type: 'weapon',
+    _source: { system: { damage: { base: { number: 1, denomination: 6, custom: { enabled: true, formula: '1d6 + 1d4' } } } } },
+    system: { offersBaseDamage: true, activities: activities([{ id: 'o1', type: 'attack', damage: { includeBase: true }, labels: { damage: [{ formula: '1d6 + 1d4' }] } }]) },
+  };
+  const firebolt = {
+    id: 'fire', name: 'Fire Bolt', type: 'spell',
+    _source: { system: { activities: { f1: { damage: { parts: [{ number: 1, denomination: 10, bonus: '' }] } } } } },
+    system: { activities: activities([{ id: 'f1', type: 'attack', damage: { includeBase: false }, labels: { damage: [{ formula: '2d10' }] } }]) },
+  };
+  const items = new Map([[longsword.id, longsword], [claw.id, claw], [custom.id, custom], [firebolt.id, firebolt]]);
+  const actor = { items, system: { abilities: { str: { mod: 3 }, dex: { mod: 2 } } } };
+
+  const entries = attackDamageEntries(actor);
+  assert.deepEqual(entries.map((entry) => entry.key), ['sword:base', 'claw:c1']);
+  assert.equal(entries[0].average, 7.5);
+  assert.equal(entries[1].average, 7 + 2 + 2.5);
+
+  // 능력치가 근력 20(+5)으로 오르면 보정 차이를 넣고, 목표 16에 맞춘다: 4.5n + 5 ≈ 16 → 2d8.
+  const plans = planDamageScaling(entries, { abilities: { str: 20, dex: 14 }, target: 16 });
+  assert.equal(plans[0].current, 9.5);
+  assert.equal(plans[0].dice, '2d8');
+  assert.equal(plans[0].projected, 14);
+  // 발톱: 다른 부분(1d4 + 2) 4.5 빼고 3.5n ≈ 11.5 → 3d6.
+  assert.equal(plans[1].dice, '3d6');
+
+  const updates = damageItemUpdates(actor, plans);
+  assert.deepEqual(updates[0], { _id: 'sword', 'system.damage.base.number': 2 });
+  assert.equal(updates[1]['system.activities.c1.damage.parts'][0].number, 3);
+  assert.equal(updates[1]['system.activities.c1.damage.parts'][0].denomination, 6);
+  assert.equal(updates[1]['system.activities.c1.damage.parts'][1].number, 1);
+  assert.equal(claw._source.system.activities.c1.damage.parts[0].number, 2);
+});

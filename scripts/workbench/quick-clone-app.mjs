@@ -13,6 +13,7 @@ import {
   rollInteger,
 } from './quick-clone-rules.mjs';
 import { readQuickCloneRules } from './quick-clone-settings.mjs';
+import { applyDamageScaling, attackDamageEntries, planDamageScaling } from './quick-clone-damage.mjs';
 
 const MODULE_ID = 'nihil-compendium-module';
 const DIALOG_ID = 'ncm-quick-clone';
@@ -186,7 +187,19 @@ function options(
   )).join('');
 }
 
-function dialogContent(state) {
+function attackRows(attacks) {
+  if (!attacks.length) return '<p class="ncm-workbench__muted">주사위를 맞출 공격이 없습니다(직접 입력 공식·주사위 없는 공격은 그대로 둡니다).</p>';
+  return `<ul class="ncm-quick-clone__list">${attacks.map((attack) => `
+        <li><input name="scale.${escapeHtml(attack.key)}" type="checkbox" checked aria-label="${escapeHtml(attack.name)} 피해 맞추기">
+          <span>${escapeHtml(attack.name)} <small>${escapeHtml(attack.formula)}</small></span>
+          <span data-attack-preview="${escapeHtml(attack.key)}"></span></li>`).join('')}
+      </ul>`;
+}
+
+function dialogContent(
+  state,
+  attacks = [],
+) {
   const crOptions = CR_VALUES.map((cr) => ({ key: cr, label: `CR ${crLabel(cr)}` }));
   const types = creatureTypeChoices();
   if (state.type && !types.some((type) => type.key === state.type)) types.push({ key: state.type, label: state.type });
@@ -226,6 +239,10 @@ function dialogContent(state) {
       </div>
     </section>
     <section class="ncm-workbench__card">
+      <h3>무기 피해 맞춤 <span>공격 1회 목표 = 피해/라운드 ÷ 공격 수, 주사위 종류는 두고 개수만 바꿉니다</span></h3>
+      ${attackRows(attacks)}
+    </section>
+    <section class="ncm-workbench__card">
       <h3>직접 보정 <span>±N</span></h3>
       <div class="ncm-quick-clone__grid ncm-quick-clone__grid--five">${adjusts}</div>
     </section>
@@ -257,6 +274,10 @@ function readState(
     abilities: Object.fromEntries(ABILITY_KEYS.map((key) => [key, readNumber(root, `ability.${key}`, previous.abilities[key])])),
     attacks: readNumber(root, 'attacks', previous.attacks ?? 1),
     adjust: Object.fromEntries(ADJUST_FIELDS.map(({ key }) => [key, readNumber(root, `adjust.${key}`, 0)])),
+    scale: Object.fromEntries((previous.attackKeys ?? []).map((key) => [
+      key,
+      root.querySelector(`[name="scale.${key}"]`)?.checked ?? true,
+    ])),
   };
 }
 
@@ -270,10 +291,9 @@ function adjustText(value) {
 
 function renderPreview(
   root,
-  state,
-  computed,
-  rules,
+  context,
 ) {
+  const { state, computed, rules } = context;
   const temperament = rules.temperaments[state.temperament];
   const set = (key, text) => {
     const element = root.querySelector(`[data-preview="${key}"]`);
@@ -284,6 +304,13 @@ function renderPreview(
   set('damage', `${computed.damage} · 공격 1회 ${computed.damagePerAttack.toFixed(1)} · 굴림 ${state.damageRoll} [${computed.damageBand.min}–${computed.damageBand.max}] ×${temperament.damage}${adjustText(state.adjust.damage)}`);
   set('proficiency', `+${computed.proficiency}`);
   set('check', `명중 ${signedText(computed.hit)} (기준 ${signedText(computed.row.hit)}) · DC ${computed.dc} (기준 ${computed.row.dc})`);
+  for (const plan of planDamageScaling(context.attacks, { abilities: state.abilities, target: computed.damagePerAttack })) {
+    const element = root.querySelector(`[data-attack-preview="${plan.key}"]`);
+    if (!element) continue;
+    element.textContent = state.scale?.[plan.key] === false
+      ? '그대로'
+      : `${plan.fromDice} → ${plan.dice} · 평균 ${plan.current.toFixed(1)} → ${plan.projected.toFixed(1)}`;
+  }
   const hint = root.querySelector('[data-hint="grade"]');
   if (hint) {
     hint.textContent = state.grade === 'boss'
@@ -321,7 +348,7 @@ function wireDialog(
       rolledFor = key;
     }
     context.computed = computeQuickClone(context.state, context.rules);
-    renderPreview(root, context.state, context.computed, context.rules);
+    renderPreview(root, context);
   };
   root.addEventListener('change', update);
   root.addEventListener('input', update);
@@ -347,6 +374,13 @@ export async function createQuickClone(
   const overrides = buildQuickCloneOverrides(actor, state, computed);
   const clone = await actor.clone(overrides, { save: true });
   if (!clone) throw new Error('복제본을 만들지 못했습니다.');
+  const enabledKeys = new Set((state.attackKeys ?? []).filter((key) => state.scale?.[key] !== false));
+  if (enabledKeys.size) {
+    await applyDamageScaling(
+      clone,
+      { target: computed.damagePerAttack, enabledKeys },
+    );
+  }
   return clone;
 }
 
@@ -370,14 +404,20 @@ export async function openQuickClone(
   const foundry = globalThis.foundry;
   foundry.applications.instances?.get?.(DIALOG_ID)?.close?.();
   const rules = readQuickCloneRules();
-  const context = { rules, state: rerollQuickClone(quickCloneStateFromActor(actor), rules), computed: null };
+  const attacks = attackDamageEntries(actor);
+  const context = {
+    rules,
+    attacks,
+    state: { ...rerollQuickClone(quickCloneStateFromActor(actor), rules), attackKeys: attacks.map((attack) => attack.key) },
+    computed: null,
+  };
   const dialog = new foundry.applications.api.DialogV2({
     id: DIALOG_ID,
     classes: ['ncm-workbench', 'ncm-quick-clone'],
     window: { title: `간이 복제 · ${actor.name}`, icon: 'fa-solid fa-clone', resizable: true },
     position: { width: 760, height: 'auto' },
     form: { closeOnSubmit: false },
-    content: dialogContent(context.state),
+    content: dialogContent(context.state, attacks),
     buttons: [
       {
         action: 'create',
