@@ -35,6 +35,8 @@ import { injectSettingsChatLogButton, openChatLogExport } from './chat-log/app.m
 import { exportChatLog } from './chat-log/export.mjs';
 import { registerSceneRecorder } from './chat-log/scene-shots.mjs';
 import { getCombatRecordStatus, registerCombatRecorder, registerCombatRecorderSettings } from './chat-log/combat-recorder.mjs';
+import { openQuickClone } from './workbench/quick-clone-app.mjs';
+import { openQuickCloneRulesConfig, registerQuickCloneSettings } from './workbench/quick-clone-settings.mjs';
 
 const MODULE_ID = 'nihil-compendium-module';
 const PRIVILEGED_USER_IDS = new Set(['rDepyiOStMqbIYMg', 'rXB1GcSui4mDsgAn']);
@@ -67,6 +69,8 @@ function registerApi() {
     ...(!legacyResources ? { openResourceManager } : {}),
     openChatLogExport,
     exportChatLog,
+    openQuickClone,
+    openQuickCloneRulesConfig,
     getCombatRecordStatus,
     content,
     examples,
@@ -345,6 +349,35 @@ function actorWorkbenchContextOption() {
   });
 }
 
+const QUICK_CLONE_LABEL = '간이 복제';
+
+function quickCloneContextOption() {
+  return directoryContextOption({
+    label: QUICK_CLONE_LABEL,
+    icon: '<i class="fa-solid fa-clone"></i>',
+    visible: (entry) => {
+      if (!canUseWorkbenchLauncher()) return false;
+      const actorId = contextDocumentId(entry);
+      const actor = actorId ? globalThis.game?.actors?.get?.(actorId) : null;
+      return Boolean(actor && actor.type === 'npc' && (actor.isOwner ?? globalThis.game?.user?.isGM));
+    },
+    onClick: (_event, entry) => {
+      const actorId = contextDocumentId(entry);
+      if (actorId) openQuickClone(actorId);
+    },
+  });
+}
+
+function addActorContextOptions(options) {
+  if (!options.some(option => (option?.label ?? option?.name) === 'Nihil Workbench에서 편집')) {
+    options.push(actorWorkbenchContextOption());
+  }
+  if (!options.some(option => (option?.label ?? option?.name) === QUICK_CLONE_LABEL)) {
+    options.push(quickCloneContextOption());
+  }
+  return options;
+}
+
 function registerContextHook() {
   if (contextHookRegistered || !globalThis.Hooks?.on) return false;
   for (const hook of ['getItemDirectoryEntryContext', 'getItemContextOptions']) {
@@ -363,8 +396,7 @@ function registerActorContextHook() {
   for (const hook of ['getActorDirectoryEntryContext', 'getActorContextOptions']) {
     globalThis.Hooks.on(hook, (_application, contextOptions) => {
       if (!Array.isArray(contextOptions)) return;
-      if (contextOptions.some(option => (option?.label ?? option?.name) === 'Nihil Workbench에서 편집')) return;
-      contextOptions.push(actorWorkbenchContextOption());
+      addActorContextOptions(contextOptions);
     });
   }
   actorContextHookRegistered = true;
@@ -375,6 +407,7 @@ function patchContextOptionTarget(
   target,
   patchMarker = ITEM_DIRECTORY_PATCH,
   contextOption = workbenchContextOption,
+  addOptions = null,
 ) {
   if (!target || typeof target._getEntryContextOptions !== 'function') return false;
   if (target[patchMarker]) return true;
@@ -382,6 +415,7 @@ function patchContextOptionTarget(
   const original = target._getEntryContextOptions;
   target._getEntryContextOptions = function(...args) {
     const options = original.apply(this, args) ?? [];
+    if (addOptions) return addOptions(options);
     if (!options.some(option => (option?.label ?? option?.name) === 'Nihil Workbench에서 편집')) {
       options.push(contextOption());
     }
@@ -402,8 +436,18 @@ function patchItemDirectoryContextMenu() {
 function patchActorDirectoryContextMenu() {
   const prototype = globalThis.CONFIG?.ui?.actors?.prototype;
   const directory = globalThis.ui?.actors;
-  const prototypePatched = patchContextOptionTarget(prototype, ACTOR_DIRECTORY_PATCH, actorWorkbenchContextOption);
-  const directoryPatched = patchContextOptionTarget(directory, ACTOR_DIRECTORY_PATCH, actorWorkbenchContextOption);
+  const prototypePatched = patchContextOptionTarget(
+    prototype,
+    ACTOR_DIRECTORY_PATCH,
+    actorWorkbenchContextOption,
+    addActorContextOptions,
+  );
+  const directoryPatched = patchContextOptionTarget(
+    directory,
+    ACTOR_DIRECTORY_PATCH,
+    actorWorkbenchContextOption,
+    addActorContextOptions,
+  );
   return prototypePatched || directoryPatched;
 }
 
@@ -426,6 +470,7 @@ globalThis.Hooks?.once?.('init', () => {
   registerResolve();
   registerNarration();
   registerCombatRecorderSettings();
+  registerQuickCloneSettings();
   registerSceneRecorder();
   registerCombatRecorder();
   registerSceneHooks();

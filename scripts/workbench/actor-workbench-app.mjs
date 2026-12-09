@@ -39,6 +39,7 @@ import { placedTokenImageChange, syncPlacedTokenImages } from './placed-tokens.m
 import { lockWorkbenchControls } from './save-state.mjs';
 import { editDocument, editToken } from './document-workbench-app.mjs';
 import { copyItemToActor, createFolderInWorkbench, itemTypeChoices, openItemLibrary } from './item-library.mjs';
+import { openQuickClone } from './quick-clone-app.mjs';
 
 const MODULE_ID = 'nihil-compendium-module';
 const TEMPLATE_PATH = `modules/${MODULE_ID}/templates/workbench/actor-workbench.hbs`;
@@ -1537,6 +1538,19 @@ function getActorWorkbenchClass() {
       const actor = this.selectedActor;
       if (!this.canManageActor() || !actor?.isOwner) return;
       this.captureEditorDraft();
+      // NPC는 바로 복제하지 않고 간이 복제 창에서 CR·체력 등을 정한 뒤 만든다.
+      if (actor.type === 'npc') {
+        await openQuickClone(
+          actor,
+          {
+            onCreated: async (created) => {
+              this.selectActor(created);
+              await this.render({ force: true });
+            },
+          },
+        );
+        return;
+      }
       const clone = await actor.clone(
         { name: `${actor.name} (복제)` },
         { save: true }

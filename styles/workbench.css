@@ -1415,3 +1415,32 @@
   .ncm-workbench__split .ncm-workbench__activity-workspace-layout { grid-template-columns: minmax(0, 1fr); }
   .ncm-workbench__split .ncm-workbench__activity-workspace-span-2 { grid-column: auto; }
 }
+
+/* 몬스터 간이 복제(2026-12-09) */
+.ncm-quick-clone .window-content { padding: 12px; overflow: auto; }
+.ncm-quick-clone__body { display: grid; gap: 0; }
+.ncm-quick-clone__body > .ncm-workbench__card > label { margin-bottom: 8px; }
+.ncm-quick-clone__grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.ncm-quick-clone__grid--six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.ncm-quick-clone__grid--five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ncm-quick-clone__hint { margin: 8px 0 0; color: var(--ncm-gold); font-size: 12px; }
+.ncm-quick-clone__hint:empty { display: none; }
+.ncm-quick-clone__preview { display: grid; gap: 6px; }
+.ncm-quick-clone__preview > div { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; background: rgba(0,0,0,.18); border: 1px solid #4d4438; border-radius: 4px; color: var(--ncm-text); font-size: 13px; }
+.ncm-quick-clone__preview strong { color: #cfc5b5; font-size: 12px; font-weight: 600; }
+.ncm-quick-clone__preview input[name="attacks"] { width: 72px; }
+.ncm-quick-clone__preview button { white-space: nowrap; }
+.ncm-quick-clone__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ncm-quick-clone__list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 4px 8px; background: rgba(0,0,0,.18); border: 1px solid #4d4438; border-radius: 4px; color: var(--ncm-text); font-size: 13px; }
+.ncm-quick-clone__list small { color: var(--ncm-muted); }
+.ncm-quick-clone__drop { margin-top: 8px; padding: 10px; border: 1px dashed #6c5c42; border-radius: 4px; color: var(--ncm-muted); font-size: 12px; text-align: center; }
+.ncm-quick-clone__drop.is-over { border-color: var(--ncm-gold); color: var(--ncm-gold); }
+.ncm-quick-clone__row { display: flex; gap: 8px; align-items: end; }
+.ncm-quick-clone__row > label { flex: 1 1 auto; }
+.ncm-quick-clone__table { width: 100%; border-collapse: collapse; color: var(--ncm-text); font-size: 12px; }
+.ncm-quick-clone__table th, .ncm-quick-clone__table td { padding: 2px 4px; border-bottom: 1px solid #3a342b; text-align: left; white-space: nowrap; }
+.ncm-quick-clone__table input { min-width: 56px; }
+.ncm-quick-clone__table-scroll { max-height: 360px; overflow: auto; }
+.ncm-quick-clone-rules .window-content { display: block; }
+.ncm-quick-clone__footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 10px 0 0; background: var(--ncm-bg); }
+.ncm-quick-clone__table-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--ncm-panel-2); }
