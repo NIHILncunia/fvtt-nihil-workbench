@@ -11,6 +11,7 @@
         <div class="ncm-workbench__menu-panel"><button type="button" data-action="toggleLock"><i class="fa-solid fa-lock" aria-hidden="true"></i> {{#if pack.locked}}편집 잠금 해제{{else}}편집 잠그기{{/if}}</button></div>
       </details>
       {{/if}}
+      {{#if canManageModules}}<div class="ncm-workbench__command-group"><span>모듈</span><div class="ncm-workbench__command-buttons"><button type="button" data-action="newModule"><i class="fa-solid fa-folder-plus" aria-hidden="true"></i> 새 모듈</button></div></div>{{/if}}
       {{#if pack}}<div class="ncm-workbench__primary"><button type="button" class="ncm-workbench__save" data-action="create" {{#unless canWrite}}disabled{{/unless}}><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> 컴펜디움에 등록하고 편집</button></div>{{/if}}
     </div>
     <div class="ncm-workbench__scope"><i class="fa-solid fa-book" aria-hidden="true"></i> 컴펜디움{{#if pack}} <span aria-hidden="true">/</span> <strong>{{pack.name}}</strong> · {{#if pack.locked}}편집 잠김{{else}}편집 잠금 해제{{/if}}{{/if}}</div>
@@ -23,6 +24,7 @@
   <aside class="ncm-compendium-workbench__list" data-workbench-panel="list">
       <header class="ncm-workbench__list-heading"><h2>컴펜디움 목록</h2></header>
     <div class="ncm-compendium-workbench__list-tools">
+      <label>모듈<select name="packModule">{{#each modules}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
       <div class="ncm-workbench__grid-2">
         <label>컨셉<select name="packConcept">{{#each concepts}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{value}}</option>{{/each}}</select></label>
         <label>컴펜디움<select name="packTarget">{{#each packs}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}} · {{typeLabel}}</option>{{/each}}</select></label>
@@ -35,13 +37,106 @@
   {{#if pack}}
   <div class="ncm-compendium-workbench__entries" data-workbench-scroll="list">
     {{#each entries}}
-    <button type="button" data-action="edit" data-entry-id="{{id}}" class="ncm-compendium-workbench__entry"><img src="{{img}}" alt=""><span>{{name}}</span><small>{{type}}</small></button>
+    <div class="ncm-compendium-workbench__entry-row"><button type="button" data-action="edit" data-entry-id="{{id}}" class="ncm-compendium-workbench__entry"><img src="{{img}}" alt=""><span>{{name}}</span><small>{{type}}</small></button>{{#if canWrite}}<button type="button" class="ncm-compendium-workbench__entry-tool" data-action="duplicateEntry" data-entry-id="{{id}}" title="복제" aria-label="{{name}} 복제"><i class="fa-solid fa-copy" aria-hidden="true"></i></button><button type="button" class="ncm-compendium-workbench__entry-tool" data-action="deleteEntry" data-entry-id="{{id}}" data-entry-name="{{name}}" title="삭제" aria-label="{{name}} 삭제"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>{{/if}}</div>
     {{else}}<p class="ncm-workbench__muted">조건에 맞는 항목이 없습니다.</p>{{/each}}
   </div>
+  {{else}}{{#if pendingModule}}<p class="ncm-workbench__muted">아직 적용하지 않은 모듈입니다. 적용한 뒤에 항목을 등록할 수 있습니다.</p>{{/if}}
       {{/if}}
     </aside>
 
   <section class="ncm-compendium-workbench__content" data-workbench-scroll="form" data-workbench-panel="form">
+    {{#if canManageModules}}
+    <nav class="ncm-compendium-workbench__tabs" aria-label="컴펜디움 제작 화면">{{#each tabs}}<button type="button" data-action="switchTab" data-tab="{{id}}" aria-pressed="{{#if active}}true{{else}}false{{/if}}">{{label}}</button>{{/each}}</nav>
+    {{/if}}
+    {{#if isModuleTab}}
+    {{#if module.editable}}
+    <div class="ncm-compendium-module" data-module-editor="{{module.key}}">
+      {{#if module.errors.length}}<ul class="ncm-workbench__error" role="alert">{{#each module.errors}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+      <fieldset class="ncm-workbench__card">
+        <legend>{{#if module.isNew}}새 모듈{{else}}모듈 정의{{/if}}</legend>
+        <div class="ncm-workbench__grid-2">
+          <label>모듈 ID<input type="text" name="mod.id" value="{{module.draft.id}}" {{#unless module.isNew}}readonly{{/unless}} placeholder="my-content-module"></label>
+          <label>제목<input type="text" name="mod.title" value="{{module.draft.title}}" placeholder="표시 이름"></label>
+          <label>버전<input type="text" name="mod.version" value="{{module.draft.version}}"></label>
+          <label>작성자<input type="text" name="mod.authors" value="{{module.draft.authors}}" placeholder="쉼표로 구분"></label>
+        </div>
+        <label>설명<textarea name="mod.description" rows="2">{{module.draft.description}}</textarea></label>
+        <div class="ncm-compendium-module__row">
+          <span>Foundry 호환</span>
+          <label>최소<input type="text" name="mod.compat.minimum" value="{{module.draft.compatibility.minimum}}"></label>
+          <label>검증<input type="text" name="mod.compat.verified" value="{{module.draft.compatibility.verified}}"></label>
+          <label>최대<input type="text" name="mod.compat.maximum" value="{{module.draft.compatibility.maximum}}"></label>
+        </div>
+      </fieldset>
+      <fieldset class="ncm-workbench__card">
+        <legend>패키지 관계</legend>
+        <div class="ncm-compendium-module__row">
+          <label class="ncm-workbench__checkbox ncm-compendium-module__check"><input type="checkbox" name="mod.system.enabled" {{#if module.draft.system.enabled}}checked{{/if}}> 시스템 지정</label>
+          <label>시스템 ID<input type="text" name="mod.system.id" value="{{module.draft.system.id}}"></label>
+          <label>최소<input type="text" name="mod.system.minimum" value="{{module.draft.system.minimum}}"></label>
+          <label>검증<input type="text" name="mod.system.verified" value="{{module.draft.system.verified}}"></label>
+        </div>
+        <label>필수 모듈 ID<input type="text" name="mod.requires" value="{{module.draft.requires}}" placeholder="쉼표로 구분, 예: babele"></label>
+      </fieldset>
+      <fieldset class="ncm-workbench__card">
+        <legend>팩 폴더 (최대 3단계)</legend>
+        {{#each module.folders}}
+        <div class="ncm-compendium-module__folder" style="--ncm-folder-depth: {{depth}}">
+          <input type="text" name="folder.{{key}}.name" value="{{name}}" aria-label="폴더 이름">
+          <select name="folder.{{key}}.parent" aria-label="상위 폴더" data-rerender>{{#each parents}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          <input type="color" name="folder.{{key}}.color" value="{{#if color}}{{color}}{{else}}#000000{{/if}}" aria-label="폴더 색">
+          {{#if canAddChild}}<button type="button" data-action="addFolder" data-parent="{{key}}" title="하위 폴더 추가"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>{{/if}}
+          <button type="button" data-action="removeFolder" data-key="{{key}}" title="폴더 제거"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+        </div>
+        {{else}}<p class="ncm-workbench__muted">폴더가 없습니다. 팩은 컴펜디움 목록 최상위에 놓입니다.</p>{{/each}}
+        <button type="button" data-action="addFolder" data-parent=""><i class="fa-solid fa-folder-plus" aria-hidden="true"></i> 최상위 폴더 추가</button>
+      </fieldset>
+      <fieldset class="ncm-workbench__card">
+        <legend>팩</legend>
+        <div class="ncm-compendium-module__packs">
+          <span>이름(ID)</span><span>표시 이름</span><span>문서 종류</span><span>폴더</span><span></span>
+          {{#each module.packs}}
+          {{#if existing}}<input type="text" value="{{name}}" readonly aria-label="팩 이름">{{else}}<input type="text" name="pack.{{key}}.name" value="{{name}}" aria-label="팩 이름">{{/if}}
+          <input type="text" name="pack.{{key}}.label" value="{{label}}" aria-label="표시 이름">
+          {{#if existing}}<input type="text" value="{{typeLabel}}" readonly aria-label="문서 종류">{{else}}<select name="pack.{{key}}.type" aria-label="문서 종류">{{#each types}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>{{/if}}
+          <select name="pack.{{key}}.folder" aria-label="폴더">{{#each folders}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          <button type="button" data-action="removePack" data-key="{{key}}" title="팩 제거"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+          {{/each}}
+        </div>
+        {{#unless module.packs.length}}<p class="ncm-workbench__muted">팩이 없습니다.</p>{{/unless}}
+        <button type="button" data-action="addPack"><i class="fa-solid fa-plus" aria-hidden="true"></i> 팩 추가</button>
+        <p class="ncm-workbench__muted">이미 만든 팩은 이름과 문서 종류를 바꿀 수 없습니다. 표시 이름과 폴더만 바꿉니다.</p>
+      </fieldset>
+      <div class="ncm-workbench__header-actions">
+        <button type="button" class="ncm-workbench__save" data-action="stageModule"><i class="fa-solid fa-inbox" aria-hidden="true"></i> {{#if module.staged}}변경 다시 담기{{else}}적용 대기에 담기{{/if}}</button>
+        <button type="button" data-action="resetModule"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> 입력 되돌리기</button>
+        <button type="button" data-action="stageDelete"><i class="fa-solid fa-trash" aria-hidden="true"></i> {{#if module.isNew}}작성 취소{{else}}모듈 삭제 예약{{/if}}</button>
+      </div>
+    </div>
+    {{else}}
+    <p class="ncm-workbench__notice">{{module.reason}}</p>
+    <p class="ncm-workbench__muted">새 콘텐츠 모듈은 위의 「새 모듈」로 만듭니다. 워크벤치로 만든 모듈은 왼쪽 모듈 목록에서 골라 정의를 고칩니다.</p>
+    {{/if}}
+    {{else if isApplyTab}}
+    {{#if changes.length}}
+    <fieldset class="ncm-workbench__card">
+      <legend>적용 대기</legend>
+      {{#each changes}}
+      <div class="ncm-compendium-module__change">
+        <ul>{{#each lines}}<li>{{this}}</li>{{/each}}</ul>
+        <button type="button" data-action="unstage" data-module-id="{{id}}">빼기</button>
+      </div>
+      {{/each}}
+    </fieldset>
+    <fieldset class="ncm-workbench__card">
+      <legend>적용</legend>
+      <p>적용하면 월드를 잠시 내리고 모듈 파일을 고친 뒤 같은 월드를 다시 올립니다. 접속한 모든 사용자의 연결이 끊깁니다.</p>
+      <label>서버 관리자 비밀번호<input type="password" name="adminPassword" value="{{adminPassword}}" autocomplete="current-password"></label>
+      <label class="ncm-workbench__checkbox ncm-compendium-module__check"><input type="checkbox" name="rememberPassword" {{#if rememberPassword}}checked{{/if}}> 이 브라우저에 기억 (서버마다 한 번)</label>
+      <button type="button" class="ncm-workbench__save" data-action="applyModules"><i class="fa-solid fa-power-off" aria-hidden="true"></i> 적용 (월드 재시작)</button>
+    </fieldset>
+    {{else}}<p class="ncm-workbench__muted">적용 대기 중인 모듈 변경이 없습니다. 「모듈·팩·폴더」 탭에서 고친 뒤 적용 대기에 담으십시오.</p>{{/if}}
+    {{else}}
     <p>컨셉별 모듈 팩에 직접 등록하고 편집합니다. 저장한 데이터는 이 모듈의 컴펜디움에 남습니다.</p>
       {{#if pack}}
       {{#unless canWrite}}<p class="ncm-workbench__muted">현재 팩은 조회만 가능합니다. 편집 잠금과 팩 소유 권한을 확인하십시오.</p>{{/unless}}
@@ -51,8 +146,9 @@
           <label>이름<input type="text" name="packEntryName" value="{{draft.name}}" placeholder="새 항목 이름"></label>
           <label>유형<select name="packEntryType">{{#each types}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         </div>
-        <label>이미지 경로<input type="text" name="packEntryImg" value="{{draft.img}}" placeholder="modules/nihil-compendium-module/assets/..."></label>
+        <label>이미지 경로<input type="text" name="packEntryImg" value="{{draft.img}}" placeholder="modules/{{moduleId}}/assets/..."></label>
       </fieldset>
       {{else}}<p class="ncm-workbench__notice">이 모듈에 등록된 액터·아이템 컴펜디움이 없습니다.</p>{{/if}}
+    {{/if}}
     </section>
 </div>

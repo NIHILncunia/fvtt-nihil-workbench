@@ -37,6 +37,7 @@ import { registerSceneRecorder } from './chat-log/scene-shots.mjs';
 import { getCombatRecordStatus, registerCombatRecorder, registerCombatRecorderSettings } from './chat-log/combat-recorder.mjs';
 import { openQuickClone } from './workbench/quick-clone-app.mjs';
 import { openQuickCloneRulesConfig, registerQuickCloneSettings } from './workbench/quick-clone-settings.mjs';
+import { applyResultMessage, syncModulePackFolders, takeApplyResult } from './workbench/module-apply.mjs';
 
 const MODULE_ID = 'nihil-compendium-module';
 const PRIVILEGED_USER_IDS = new Set(['rDepyiOStMqbIYMg', 'rXB1GcSui4mDsgAn']);
@@ -482,6 +483,28 @@ globalThis.Hooks?.once?.('init', () => {
   registerSettingsRenderHook();
   registerWorkbenchDocumentSyncHooks();
 });
+// Reports a module change applied before the world restart and mirrors its pack folders into the world.
+async function finishModuleApply() {
+  const result = takeApplyResult();
+  const message = applyResultMessage(result);
+  if (message) globalThis.ui?.notifications?.info?.(
+    message,
+    { permanent: true },
+  );
+  if (!globalThis.game?.user?.isGM) return;
+  for (const entry of result?.results ?? []) {
+    if (!entry.ok || entry.action === 'delete') continue;
+    try {
+      await syncModulePackFolders(entry.id);
+    } catch (error) {
+      globalThis.ui?.notifications?.error?.(
+        `${entry.id} 팩 폴더 배치를 맞추지 못했습니다: ${error.message}`,
+        { permanent: true },
+      );
+    }
+  }
+}
+
 globalThis.Hooks?.once?.('ready', () => {
   installFolderCreateDialog();
   registerFilePickerIconHooks();
@@ -490,6 +513,7 @@ globalThis.Hooks?.once?.('ready', () => {
   patchItemDirectoryContextMenu();
   patchActorDirectoryContextMenu();
   queueMicrotask(installAutoAnimationsWorldEffectGuard);
+  void finishModuleApply();
 });
 globalThis.Hooks?.on?.(
   'aa.initialize',

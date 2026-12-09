@@ -1,9 +1,30 @@
 import { isWorkbenchUser } from '../shared/workbench-access.mjs';
-const MODULE_ID = 'nihil-compendium-module';
+import {
+  isManagedModuleSource,
+  WORKBENCH_MODULE_ID,
+} from './module-manifest.mjs';
+const MODULE_ID = WORKBENCH_MODULE_ID;
 const EDITOR_TYPES = new Set(['Actor', 'Item']);
 const AUTHORS = new Set(['rDepyiOStMqbIYMg', 'rXB1GcSui4mDsgAn']);
 
-export function modulePackChoices() {
+function moduleSource(module) {
+  if (!module) return null;
+  return typeof module.toObject === 'function' ? module.toObject() : module;
+}
+
+// The workbench module plus modules this workbench (or Foundry's module maker) created.
+export function workbenchModuleIds() {
+  const ids = [];
+  for (const module of globalThis.game?.modules?.values?.() ?? []) {
+    const source = moduleSource(module);
+    const id = module.id ?? source?.id;
+    if (id === MODULE_ID || isManagedModuleSource(source)) ids.push(id);
+  }
+  if (globalThis.game?.modules?.get?.(MODULE_ID) && !ids.includes(MODULE_ID)) ids.unshift(MODULE_ID);
+  return ids.sort((left, right) => (left === MODULE_ID ? -1 : right === MODULE_ID ? 1 : left.localeCompare(right)));
+}
+
+export function modulePackChoices(moduleId = MODULE_ID) {
   const concepts = new Map();
   const visit = (
     folders,
@@ -13,7 +34,7 @@ export function modulePackChoices() {
       const names = [...parents, folder.name];
       for (const name of folder.packs ?? [])
         concepts.set(
-          `${MODULE_ID}.${name}`,
+          `${moduleId}.${name}`,
           names.join(' / '),
         );
       visit(
@@ -22,11 +43,13 @@ export function modulePackChoices() {
       );
     }
   };
-  visit(globalThis.game?.modules?.get?.(MODULE_ID)?.packFolders);
+  const module = globalThis.game?.modules?.get?.(moduleId);
+  visit(module?.packFolders);
+  const fallback = moduleId === MODULE_ID ? 'NCM' : '(폴더 없음)';
   return Array.from(globalThis.game?.packs?.values?.() ?? [])
     .filter(
       (pack) =>
-        pack.collection?.startsWith(`${MODULE_ID}.`) &&
+        pack.collection?.startsWith(`${moduleId}.`) &&
         EDITOR_TYPES.has(pack.documentName) &&
         pack.visible !== false &&
         (!pack.metadata?.system ||
@@ -35,11 +58,16 @@ export function modulePackChoices() {
     .map((pack) => ({
       id: pack.collection,
       name: pack.title ?? pack.metadata?.label ?? pack.collection,
-      concept: concepts.get(pack.collection) ?? 'NCM',
+      concept: concepts.get(pack.collection) ?? fallback,
       documentName: pack.documentName,
       typeLabel: pack.documentName === 'Actor' ? '액터' : '아이템',
       locked: pack.locked,
     }));
+}
+
+function packModuleId(packId) {
+  const id = String(packId ?? '').split('.')[0];
+  return workbenchModuleIds().includes(id) ? id : null;
 }
 
 export function requireModulePack(
@@ -50,7 +78,8 @@ export function requireModulePack(
   const pack = globalThis.game?.packs?.get?.(packId);
   if (
     !pack ||
-    !modulePackChoices().some((choice) => choice.id === packId) ||
+    !packModuleId(packId) ||
+    !modulePackChoices(packModuleId(packId)).some((choice) => choice.id === packId) ||
     pack.documentName !== documentName
   ) {
     throw new Error('이 모듈의 지원되는 컴펜디움을 다시 선택하십시오.');
@@ -149,4 +178,62 @@ export async function createPackDocument(
   if (created.pack !== pack.collection)
     throw new Error('등록 결과의 컴펜디움이 일치하지 않습니다.');
   return created;
+}
+
+export async function deletePackDocument(
+  packId,
+  documentName,
+  id,
+) {
+  const pack = requireModulePack(
+    packId,
+    documentName,
+    { write: true },
+  );
+  const document = await pack.getDocument(id);
+  if (!document) throw new Error('항목이 이미 삭제되었습니다. 목록을 다시 확인하십시오.');
+  await pack.documentClass.deleteDocuments(
+    [id],
+    { pack: pack.collection },
+  );
+  return document;
+}
+
+export function copyName(
+  name,
+  existingNames,
+) {
+  const base = `${String(name ?? '').trim()} (사본)`;
+  const used = new Set(existingNames);
+  if (!used.has(base)) return base;
+  let index = 2;
+  while (used.has(`${base} ${index}`)) index += 1;
+  return `${base} ${index}`;
+}
+
+export async function duplicatePackDocument(
+  packId,
+  documentName,
+  id,
+) {
+  const pack = requireModulePack(
+    packId,
+    documentName,
+    { write: true },
+  );
+  const document = await pack.getDocument(id);
+  if (!document) throw new Error('항목이 삭제되었습니다. 목록을 다시 확인하십시오.');
+  const index = await pack.getIndex();
+  const source = document.toObject();
+  delete source._id;
+  delete source._stats;
+  source.name = copyName(
+    source.name,
+    Array.from(index.values()).map((entry) => entry.name),
+  );
+  return createPackDocument(
+    packId,
+    documentName,
+    source,
+  );
 }

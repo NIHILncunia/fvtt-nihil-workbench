@@ -1444,3 +1444,91 @@
 .ncm-quick-clone-rules .window-content { display: block; }
 .ncm-quick-clone__footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 10px 0 0; background: var(--ncm-bg); }
 .ncm-quick-clone__table-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--ncm-panel-2); }
+
+/* 컴펜디움 제작 · 모듈 단위 관리(2026-12-10). */
+.ncm-compendium-workbench__entry-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px;
+  align-items: stretch;
+}
+.ncm-workbench .window-content .ncm-compendium-workbench__entry-tool {
+  width: 32px;
+  min-height: 36px;
+  height: auto;
+  padding: 0;
+}
+.ncm-compendium-workbench__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.ncm-compendium-workbench__tabs button { flex: 0 0 auto; width: auto; padding: 0 12px; }
+.ncm-compendium-workbench__tabs button[aria-pressed="true"] {
+  border-color: var(--ncm-accent, #c9a45c);
+  color: var(--ncm-accent, #c9a45c);
+  font-weight: 700;
+}
+.ncm-compendium-module { display: grid; gap: 10px; }
+.ncm-compendium-module textarea { width: 100%; resize: vertical; }
+.ncm-compendium-module__row {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+.ncm-compendium-module__row > span { align-self: center; }
+.ncm-compendium-module__row + label { display: block; margin-top: 8px; }
+.ncm-compendium-module__check { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ncm-compendium-module__check input { width: auto; flex: none; }
+.ncm-compendium-module__folder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px auto auto;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 4px;
+  padding-left: calc((var(--ncm-folder-depth, 1) - 1) * 18px);
+}
+.ncm-compendium-module__folder input[type="color"] { width: 36px; height: 28px; padding: 0; }
+.ncm-compendium-module__folder button,
+.ncm-compendium-module__packs button { width: 32px; padding: 0; }
+.ncm-compendium-module__packs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 1fr) 32px;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.ncm-compendium-module__packs > span { font-size: 0.85em; opacity: 0.75; }
+.ncm-compendium-module__packs input[readonly] { opacity: 0.7; }
+.ncm-compendium-module__change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+  padding: 6px 0;
+  border-bottom: 1px solid rgb(255 255 255 / 8%);
+}
+.ncm-compendium-module__change ul { margin: 0; padding-left: 1.1em; white-space: pre-wrap; }
+.ncm-compendium-module__change button { width: auto; padding: 0 10px; }
+.ncm-module-apply {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 72%);
+}
+.ncm-module-apply__panel {
+  width: min(520px, 92vw);
+  padding: 20px 24px;
+  border: 1px solid #c9a45c;
+  border-radius: 8px;
+  background: #17140f;
+  color: #efe6d2;
+}
+.ncm-module-apply__panel h2 { margin: 0 0 10px; border: 0; color: #e3c27d; }
+.ncm-module-apply__steps { margin: 0 0 10px; padding-left: 1.3em; line-height: 1.7; }
+.ncm-module-apply__password { display: grid; gap: 8px; }
+.ncm-module-apply__password > div { display: flex; gap: 8px; }
