@@ -4,7 +4,7 @@
 
 export const MODULE_ID = 'nihil-compendium-module';
 export const TOKEN_SETTING = 'archiveImageToken';
-export const ARCHIVE_API_URL = 'https://npress-archive.nihilncunia.com/wp-json/ncoc-archive/v1';
+export const ARCHIVE_API_URL = 'https://assembly-ncoc.nihilncunia.com/wp-json/ncoc-archive/v1';
 const PER_PAGE = 200;
 const CACHE_MS = 5 * 60 * 1000;
 
