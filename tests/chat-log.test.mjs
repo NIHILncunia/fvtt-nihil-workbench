@@ -25,6 +25,7 @@ import {
   summarizeCombat,
 } from '../scripts/chat-log/combat-replay.mjs';
 import { buildChatLogDocument } from '../scripts/chat-log/document.mjs';
+import { openChatLogExport } from '../scripts/chat-log/app.mjs';
 
 // 2026-11-27 23:30:00 KST = 2026-11-27T14:30:00Z
 const lateNight = Date.parse('2026-11-27T14:30:00Z');
@@ -76,6 +77,68 @@ test('rows are filtered by range and whisper option and sorted in time order', (
   assert.deepEqual(selectChatRows(rows, { includeWhispers: false }).map((row) => row.timestamp), [20, 30]);
   assert.deepEqual(selectChatRows(rows, { start: 15, end: 25 }).map((row) => row.timestamp), [20]);
   assert.equal(scriptJson({ a: '</script>' }), '{"a":"\\u003c/script>"}');
+});
+
+test('the export dialog defaults to all chat dates and includes messages received after opening', async (t) => {
+  const previous = { game: globalThis.game, foundry: globalThis.foundry };
+  t.after(() => Object.assign(globalThis, previous));
+  const messages = [{ timestamp: lateNight }, { timestamp: afterMidnight }];
+  globalThis.game = { user: { isGM: true }, world: { title: '시험' }, messages: { contents: messages } };
+
+  const fields = Object.fromEntries(
+    ['title', 'day', 'start', 'end', 'publicCopy', 'whispers', 'withCombats', 'maxSize', 'filename'].map((name) => [
+      name, Object.assign(new EventTarget(), { name, value: '', checked: false }),
+    ]),
+  );
+  fields.whispers.checked = true;
+  fields.withCombats.checked = true;
+  fields.maxSize.value = '1600';
+  const allOption = {};
+  fields.day.querySelector = () => allOption;
+  const summary = {};
+  const exportButton = {};
+  const listeners = {};
+  class DialogV2 extends EventTarget {
+    constructor(options) {
+      super();
+      fields.day.value = options.content.match(/<option value="([^"]+)" selected>/)[1];
+      this.element = {
+        querySelector(selector) {
+          if (selector === '[data-summary]') return summary;
+          if (selector === '[data-action="export"]') return exportButton;
+          return fields[selector.match(/name="([^"]+)"/)[1]];
+        },
+        addEventListener(type, listener) { listeners[type] = listener; },
+      };
+    }
+
+    async render() { this.dispatchEvent(new Event('render')); }
+  }
+  globalThis.foundry = { applications: { api: { DialogV2 } } };
+
+  await openChatLogExport();
+  assert.equal(fields.day.value, 'all');
+  assert.equal(fields.start.value, formatLocalInput(lateNight));
+  assert.equal(fields.end.value, formatLocalInput(afterMidnight));
+  assert.match(summary.textContent, /메시지 2건 · 2일/);
+
+  // Keep the original displayed end time, then receive another message.
+  messages.push({ timestamp: afterMidnight + 5000 });
+  listeners.input({ target: fields.title });
+  assert.match(summary.textContent, /메시지 3건 · 2일/);
+
+  fields.day.value = '2026-11-27';
+  fields.day.dispatchEvent(new Event('change'));
+  assert.match(summary.textContent, /메시지 1건 · 1일/);
+  fields.day.value = 'all';
+  fields.day.dispatchEvent(new Event('change'));
+  assert.equal(fields.end.value, formatLocalInput(afterMidnight + 5000));
+  assert.match(summary.textContent, /메시지 3건 · 2일/);
+
+  fields.start.value = formatLocalInput(afterMidnight);
+  fields.start.dispatchEvent(new Event('change'));
+  assert.equal(fields.day.value, 'custom');
+  assert.match(summary.textContent, /메시지 2건 · 1일/);
 });
 
 test('scene context reads the workbench flag first, then created-gallery, then speaker.scene', () => {

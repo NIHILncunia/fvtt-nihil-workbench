@@ -34,9 +34,8 @@ function dialogContent(
   days,
   total,
 ) {
-  const latest = days.at(-1);
   const dayOptions = [...days].reverse().map((day) => (
-    `<option value="${day.date}" ${day === latest ? 'selected' : ''}>${escapeHtml(formatDayLabel(day.date))} · ${day.count.toLocaleString()}건</option>`
+    `<option value="${day.date}">${escapeHtml(formatDayLabel(day.date))} · ${day.count.toLocaleString()}건</option>`
   )).join('');
   const row = 'display:grid;gap:4px';
   return `
@@ -45,8 +44,8 @@ function dialogContent(
     <label style="${row}">로그 제목<input name="title" type="text" placeholder="예: 센트럴 워치 4 늑대와 소녀"></label>
     <label style="${row}">날짜
       <select name="day">
+        <option value="all" selected>전체 · ${total.toLocaleString()}건</option>
         ${dayOptions}
-        <option value="all">전체 · ${total.toLocaleString()}건</option>
         <option value="custom">직접 지정</option>
       </select>
     </label>
@@ -74,10 +73,11 @@ function dialogContent(
 
 function readForm(root) {
   const value = (name) => root.querySelector(`[name="${name}"]`);
+  const wholeLog = value('day').value === 'all';
   return {
     title: value('title').value.trim(),
-    start: parseLocalInput(value('start').value),
-    end: parseLocalInput(
+    start: wholeLog ? null : parseLocalInput(value('start').value),
+    end: wholeLog ? null : parseLocalInput(
       value('end').value,
       { endOfSecond: true },
     ),
@@ -89,9 +89,14 @@ function readForm(root) {
   };
 }
 
+function currentMessages() {
+  return globalThis.game.messages.contents
+    .filter((message) => Number.isFinite(Number(message.timestamp)))
+    .sort((left, right) => Number(left.timestamp) - Number(right.timestamp));
+}
+
 function wireDialog(
   dialog,
-  messages,
   days,
 ) {
   const root = dialog.element;
@@ -102,8 +107,14 @@ function wireDialog(
   const applyDay = () => {
     const value = field('day').value;
     if (value === 'custom') return;
-    const all = { first: Number(messages[0].timestamp), last: Number(messages.at(-1).timestamp) };
-    const day = value === 'all' ? all : days.find((entry) => entry.date === value);
+    if (value === 'all') {
+      const messages = currentMessages();
+      field('day').querySelector('option[value="all"]').textContent = `전체 · ${messages.length.toLocaleString()}건`;
+      field('start').value = messages.length ? formatLocalInput(Number(messages[0].timestamp)) : '';
+      field('end').value = messages.length ? formatLocalInput(Number(messages.at(-1).timestamp)) : '';
+      return;
+    }
+    const day = days.find((entry) => entry.date === value);
     if (!day) return;
     field('start').value = formatLocalInput(day.first);
     field('end').value = formatLocalInput(day.last);
@@ -117,7 +128,7 @@ function wireDialog(
       if (exportButton) exportButton.disabled = true;
       return;
     }
-    const rows = chatLogRows(messages, form);
+    const rows = chatLogRows(globalThis.game.messages.contents, form);
     const whispers = rows.filter((row) => row.whisper).length;
     const dayCount = new Set(rows.map((row) => formatDateKey(row.timestamp))).size;
     summary.textContent = rows.length
@@ -130,10 +141,11 @@ function wireDialog(
     }
     if (exportButton) exportButton.disabled = !rows.length;
   };
-  field('day').addEventListener('change', () => {
+  const syncRange = () => {
     applyDay();
     refresh();
-  });
+  };
+  field('day').addEventListener('change', syncRange);
   for (const name of ['start', 'end']) {
     field(name).addEventListener('change', () => {
       field('day').value = 'custom';
@@ -149,8 +161,8 @@ function wireDialog(
   root.addEventListener('change', (event) => {
     if (['publicCopy', 'whispers', 'withCombats', 'maxSize'].includes(event.target?.name)) refresh();
   });
-  applyDay();
-  refresh();
+  syncRange();
+  return syncRange;
 }
 
 /** GM 전용 채팅 로그 내보내기 창. */
@@ -166,14 +178,13 @@ export async function openChatLogExport() {
     existing.bringToFront?.();
     return existing;
   }
-  const messages = game.messages.contents
-    .filter((message) => Number.isFinite(Number(message.timestamp)))
-    .sort((left, right) => Number(left.timestamp) - Number(right.timestamp));
+  const messages = currentMessages();
   if (!messages.length) {
     globalThis.ui?.notifications?.warn('현재 월드에 내보낼 채팅이 없습니다.');
     return null;
   }
   const days = groupByDay(messages.map((message) => Number(message.timestamp)));
+  let syncRange;
   const dialog = new foundry.applications.api.DialogV2({
     id: DIALOG_ID,
     window: { title: '채팅 로그 내보내기', icon: 'fa-solid fa-scroll', resizable: true },
@@ -191,6 +202,7 @@ export async function openChatLogExport() {
           button,
           app,
         ) => {
+          syncRange?.();
           const form = readForm(app.element);
           if (form.title) storeTitle(form.title);
           button.disabled = true;
@@ -221,11 +233,9 @@ export async function openChatLogExport() {
   });
   dialog.addEventListener(
     'render',
-    () => wireDialog(
-      dialog,
-      messages,
-      days,
-    ),
+    () => {
+      syncRange = wireDialog(dialog, days);
+    },
     { once: true },
   );
   await dialog.render({ force: true });
