@@ -18,7 +18,7 @@ export function workbenchModuleIds() {
   for (const module of globalThis.game?.modules?.values?.() ?? []) {
     const source = moduleSource(module);
     const id = module.id ?? source?.id;
-    if (id === MODULE_ID || isManagedModuleSource(source)) ids.push(id);
+    if (id === MODULE_ID || id === 'ncoc-rule-data' || isManagedModuleSource(source)) ids.push(id);
   }
   if (globalThis.game?.modules?.get?.(MODULE_ID) && !ids.includes(MODULE_ID)) ids.unshift(MODULE_ID);
   return ids.sort((left, right) => (left === MODULE_ID ? -1 : right === MODULE_ID ? 1 : left.localeCompare(right)));
@@ -73,7 +73,7 @@ function packModuleId(packId) {
 export function requireModulePack(
   packId,
   documentName,
-  { write = false } = {},
+  { write = false, allowLocked = false } = {},
 ) {
   const pack = globalThis.game?.packs?.get?.(packId);
   if (
@@ -93,7 +93,7 @@ export function requireModulePack(
       ) === false)
   )
     throw new Error('컴펜디움을 편집할 권한이 없습니다. 입력을 보존했습니다.');
-  if (write && pack.locked)
+  if (write && pack.locked && !allowLocked)
     throw new Error(
       '컴펜디움이 잠겨 있습니다. 편집 잠금을 풀고 다시 저장하십시오. 입력을 보존했습니다.',
     );
@@ -161,6 +161,7 @@ export async function createPackDocument(
   packId,
   documentName,
   source,
+  options = {},
 ) {
   const pack = requireModulePack(
     packId,
@@ -171,7 +172,7 @@ export async function createPackDocument(
     throw new Error('이름을 입력하십시오.');
   const created = await pack.documentClass.create(
     { ...source, name: source.name.trim() },
-    { pack: pack.collection },
+    { ...options, pack: pack.collection },
   );
   if (!created)
     throw new Error('컴펜디움 등록이 취소되었습니다. 입력을 보존했습니다.');

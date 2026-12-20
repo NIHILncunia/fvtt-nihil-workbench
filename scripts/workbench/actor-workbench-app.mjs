@@ -38,7 +38,7 @@ import { requireWriteResult } from './write-result.mjs';
 import { placedTokenImageChange, syncPlacedTokenImages } from './placed-tokens.mjs';
 import { lockWorkbenchControls } from './save-state.mjs';
 import { editDocument, editToken } from './document-workbench-app.mjs';
-import { copyItemToActor, createFolderInWorkbench, itemTypeChoices, openItemLibrary } from './item-library.mjs';
+import { createFolderInWorkbench, itemTypeChoices, openItemLibrary } from './item-library.mjs';
 import { openQuickClone } from './quick-clone-app.mjs';
 
 const MODULE_ID = 'nihil-compendium-module';
@@ -421,6 +421,7 @@ function getActorWorkbenchClass() {
         deleteActorFolder: NihilActorWorkbench._deleteActorFolderAction,
         importOwnedItem: NihilActorWorkbench._importOwnedItemAction,
         openItemLibrary: NihilActorWorkbench._openItemLibraryAction,
+        exportOwnedItem: NihilActorWorkbench._exportOwnedItemAction,
         createActorEffect: NihilActorWorkbench._createActorEffectAction,
         editActorEffect: NihilActorWorkbench._editActorEffectAction,
         duplicateActorEffect: NihilActorWorkbench._duplicateActorEffectAction,
@@ -1466,19 +1467,16 @@ function getActorWorkbenchClass() {
     async importOwnedItem(uuid) {
       const actor = this.selectedActor;
       if (!this.canManageActor() || !actor?.isOwner) return;
-      if (!await prepareItemWorkbenchTransition()) return;
       const item = await globalThis.fromUuid?.(String(uuid).trim());
       if (item?.documentName !== 'Item') throw new Error('월드 또는 컴펜디움의 아이템 UUID를 입력하십시오.');
-      const created = await copyItemToActor(
+      this.captureEditorDraft();
+      return openItemLibrary({
         actor,
-        item,
-      );
-      await this.render({ force: true });
-      if (created) openEmbeddedItemWorkbench(
-        actor,
-        created
-      );
-      return created;
+        initialItem: item,
+        type: item.type,
+        beforeCopy: prepareItemWorkbenchTransition,
+        afterCopy: () => this.render({ force: true }),
+      });
     }
 
     static async _importOwnedItemAction(event) {
@@ -1502,14 +1500,18 @@ function getActorWorkbenchClass() {
         actor,
         type: target?.dataset?.itemType ?? '',
         beforeCopy: prepareItemWorkbenchTransition,
-        afterCopy: async (item) => {
-          await this.render({ force: true });
-          openEmbeddedItemWorkbench(
-            actor,
-            item,
-          );
-        },
+        afterCopy: () => this.render({ force: true }),
       });
+    }
+
+    static async _exportOwnedItemAction(event, target) {
+      event.preventDefault();
+      const actor = this.selectedActor;
+      const item = actor?.items.get(target.dataset.embeddedItemId);
+      if (!this.canManageActor() || !actor?.isOwner || !item) return;
+      this.captureEditorDraft();
+      openItemLibrary({ actor, initialItem: item, mode: 'owned', type: item.type,
+        beforeCopy: prepareItemWorkbenchTransition, afterCopy: () => this.render({ force: true }) });
     }
 
     static async _discardActorDraftAction(event) {

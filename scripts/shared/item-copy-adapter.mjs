@@ -3,16 +3,21 @@ import { advancementSourceList } from './advancement-source.mjs';
 // remain intact; copying one item does not import its dependencies or contents.
 export async function prepareActorItemCopy(
   actor,
-  item
+  item,
+  draft,
 ) {
-  const source = structuredClone(item.toObject());
+  return prepareItemCopy(item, { actor, draft });
+}
+
+export async function prepareItemCopy(item, { actor = null, pack = null, draft = null } = {}) {
+  const source = structuredClone(draft ?? item.toObject());
   const oldId = source._id;
   const newId = globalThis.foundry.utils.randomID();
-  if (!newId || actor.items?.has(newId))
+  if (!newId || actor?.items?.has(newId))
     throw new Error('새 아이템 ID를 만들지 못했습니다. 다시 추가하십시오.');
   const oldUuid = item.uuid;
-  const newUuid = `${actor.uuid}.Item.${newId}`;
-  const sameActor = item.parent === actor;
+  const newUuid = actor ? `${actor.uuid}.Item.${newId}` : pack ? `Compendium.${pack}.Item.${newId}` : `Item.${newId}`;
+  const sameActor = Boolean(actor && item.parent === actor);
   const linkedId = (id) => {
     if (id === oldId) return newId;
     if (sameActor && actor.items?.has(id)) return id;
@@ -20,6 +25,10 @@ export async function prepareActorItemCopy(
   };
 
   for (const advancement of advancementSourceList(source.system?.advancement)) {
+    if (!actor && item.parent?.documentName === 'Actor') {
+      if (advancement.value) advancement.value = {};
+      continue;
+    }
     if (advancement.type === 'ItemGrant') {
       if (advancement.value?.added) advancement.value.added = Object.fromEntries(
         Object.entries(advancement.value.added).map(
@@ -47,6 +56,10 @@ export async function prepareActorItemCopy(
     }
   }
   for (const key of ['advancementOrigin', 'advancementRoot']) {
+    if (!actor) {
+      if (source.flags?.dnd5e) delete source.flags.dnd5e[key];
+      continue;
+    }
     const value = source.flags?.dnd5e?.[key];
     if (!value) continue;
     const [id, ...suffix] = value.split('.');
@@ -87,7 +100,7 @@ export async function prepareActorItemCopy(
         }
         const uuid = document?._stats?.compendiumSource
           ?? document?.flags?.dnd5e?.sourceId
-          ?? document?.uuid;
+          ?? (document?.parent?.documentName === 'Actor' && !actor ? undefined : document?.uuid);
         resolved.set(
           id,
           uuid ?? (identifier ? id : undefined)

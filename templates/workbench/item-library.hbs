@@ -1,14 +1,153 @@
-<div class="ncm-document-workbench__layout">
-  <header><h2>{{actorName}} · 아이템 라이브러리</h2><p>월드 또는 컴펜디움의 아이템을 복사합니다. 원본은 유지되며 추가한 항목은 이 액터의 아이템 워크벤치에서 열립니다.</p><p>아이템 하나를 최상위에 추가합니다. 보관 중인 내용물과 연결된 다른 아이템은 함께 복사하지 않습니다. 추가 후 보관 위치와 소모 대상을 확인하십시오.</p></header>
-  <div class="ncm-item-library__filters">
-    <label>원본<select name="librarySource">{{#each sources}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-    <label>유형<select name="libraryType"><option value="">모든 유형</option>{{#each types}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-    <label>이름<input name="libraryQuery" value="{{query}}" placeholder="아이템 이름 검색"></label>
-    <button type="button" data-action="search">검색</button>
+﻿<div class="ncm-item-import">
+  <header class="ncm-workbench__item-header ncm-import-header">
+    <img class="ncm-workbench__item-icon" src="{{actorImg}}" alt="">
+    <div><h2>아이템 가져오기 및 수정</h2><span class="ncm-workbench__muted">{{actorName}}</span></div>
+    <div class="ncm-actor-workbench__type-tabs ncm-import-mode">
+      <button type="button" data-action="mode" data-mode="import" class="{{#unless owned}}is-selected{{/unless}}">가져오기</button>
+      <button type="button" data-action="mode" data-mode="owned" class="{{#if owned}}is-selected{{/if}}">소유 아이템 수정·내보내기</button>
+    </div>
+  </header>
+  <div class="ncm-import-grid">
+    <section class="ncm-import-library">
+      <h3>{{#if owned}}소유 아이템{{else}}아이템 라이브러리{{/if}}</h3>
+      <div class="ncm-import-filters">
+        {{#unless owned}}<label>원본<select name="librarySource">{{#each sources}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/unless}}
+        <label>유형<select name="libraryType"><option value="">모든 유형</option>{{#each types}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <div class="ncm-import-search"><input name="libraryQuery" value="{{query}}" placeholder="아이템 이름 검색" aria-label="아이템 이름 검색"><button type="button" data-action="search" title="검색"><i class="fa-solid fa-search"></i></button></div>
+      </div>
+      <div class="ncm-import-rows">
+        {{#each rows}}
+        <button type="button" data-action="select" data-item-id="{{id}}" class="ncm-workbench__item-row {{#if selected}}is-selected{{/if}}">
+          <img src="{{img}}" alt=""><span>{{name}}<small>{{type}}</small></span>
+        </button>
+        {{else}}<p class="ncm-workbench__muted">조건에 맞는 아이템이 없습니다.</p>{{/each}}
+      </div>
+      <div class="ncm-import-pagination"><span>{{count}}개 · {{page}} / {{pages}}</span><button type="button" data-action="page" data-direction="-1" {{#unless canPrevious}}disabled{{/unless}} title="이전"><i class="fa-solid fa-chevron-left"></i></button><button type="button" data-action="page" data-direction="1" {{#unless canNext}}disabled{{/unless}} title="다음"><i class="fa-solid fa-chevron-right"></i></button></div>
+    </section>
+    <section class="ncm-import-editor">
+      {{#if draft}}
+      <div class="ncm-import-selected">
+        <img class="ncm-workbench__item-icon" src="{{draft.img}}" alt="">
+        <div><label>아이템 이름<input data-draft-path="name" value="{{draft.name}}"></label><small class="ncm-workbench__muted">원본 · {{sourceName}} / {{typeLabel}}</small></div>
+        <button type="button" data-action="reset" title="원본 값으로 되돌리기"><i class="fa-solid fa-rotate-left"></i> 원본 값</button>
+      </div>
+      <div class="ncm-actor-workbench__editor-tabs ncm-import-tabs">
+        <button type="button" data-action="draftTab" data-draft-tab="combat" class="{{#if combat}}is-selected{{/if}}">공격 · 피해</button>
+        <button type="button" data-action="draftTab" data-draft-tab="basic" class="{{#if basic}}is-selected{{/if}}">기본 정보</button>
+        <button type="button" data-action="draftTab" data-draft-tab="effects" class="{{#if effectsTab}}is-selected{{/if}}">효과 · 사용</button>
+      </div>
+      {{#if combat}}
+      {{#if activities}}
+      <label>액티비티<select name="draftActivity">{{#each activities}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+      {{/if}}
+      {{#if attack}}
+      <div class="ncm-workbench__card">
+        <h3>명중</h3>
+        <div class="ncm-import-calculation"><label>공격 능력<select data-attack-field="ability">{{#each attackAbilities}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label><label class="ncm-import-check ncm-import-fixed-hit"><input type="checkbox" data-attack-field="flat" {{#if attack.flat}}checked{{/if}}> 최종 명중 직접 지정</label></div>
+        <div class="ncm-import-calculation"><label>액터 기본 명중<strong data-preview="baseHit">{{preview.baseHit}}</strong></label><label><span data-hit-label>{{#if attack.flat}}최종 명중{{else}}추가 명중 보너스{{/if}}</span><input data-attack-field="bonus" value="{{attack.bonus}}" placeholder="예: 2 또는 7"></label></div>
+      </div>
+      {{/if}}
+      {{#if damage}}
+      <div class="ncm-workbench__card">
+        <h3>피해 구성</h3>
+        {{#if offersWeaponBase}}<label class="ncm-import-check"><input type="checkbox" data-activity-path="damage.includeBase" {{#if damage.includeBase}}checked{{/if}}> 무기 기본 피해 사용</label>{{/if}}
+        {{#each damageRows}}
+        <div class="ncm-import-damage">
+          <label>{{label}}<input data-damage-formula="{{index}}" value="{{formula}}" placeholder="1d8 + 2"></label>
+          <label>피해 유형<select {{#if multiple}}multiple size="3"{{/if}} data-damage-types="{{index}}"><option value="">미지정</option>{{#each typeChoices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+          {{#unless base}}<button type="button" data-action="removeDamage" data-index="{{index}}" title="피해 삭제"><i class="fa-solid fa-trash"></i></button>{{/unless}}
+        </div>
+        {{#if base}}<small class="ncm-workbench__muted">무기의 기본 피해에는 시스템의 능력 수정치 및 해당 보너스가 적용될 수 있습니다.</small>{{/if}}
+        {{/each}}
+        <button type="button" data-action="addDamage"><i class="fa-solid fa-plus"></i> 추가 피해 주사위</button>
+      </div>
+      {{/if}}
+      {{#if activity}}
+      <div class="ncm-workbench__card">
+        <h3>사거리 및 판정</h3>
+        {{#if range}}<div class="ncm-import-duration"><label>사거리{{#if weaponRange}}<input type="number" min="0" data-draft-path="{{weaponRangePath}}" value="{{rangeValue}}">{{else}}<input data-activity-path="range.value" data-override="range" value="{{rangeValue}}">{{/if}}</label><label>단위<select {{#if weaponRange}}data-draft-path="system.range.units"{{else}}data-activity-path="range.units" data-override="range"{{/if}}>{{#each rangeUnits}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label></div>{{/if}}
+        {{#if attack}}<label>치명타 범위<input type="number" min="1" max="20" data-activity-path="attack.critical.threshold" value="{{critical}}" placeholder="시스템 기본값"></label>{{/if}}
+        {{#if dc}}<label>내성 DC 직접 지정<input data-activity-path="save.dc.formula" value="{{dc.formula}}" placeholder="원본 계산 유지"></label>{{/if}}
+      </div>
+      {{/if}}
+      {{#unless activity}}<p class="ncm-workbench__muted">이 아이템에는 편집할 공격·피해 액티비티가 없습니다.</p>{{/unless}}
+      {{/if}}
+      {{#if basic}}
+      <div class="ncm-workbench__card">
+        <h3>기본 정보</h3>
+        <label>이미지 경로<input data-draft-path="img" value="{{draft.img}}"></label>
+        {{#if hasQuantity}}<label>수량<input type="number" min="0" data-draft-path="system.quantity" value="{{quantity}}"></label>{{/if}}
+        {{#if hasRarity}}<label>희귀도<select data-draft-path="system.rarity">{{#each rarities}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
+        {{#if hasEquipped}}<label class="ncm-import-check"><input type="checkbox" data-draft-path="system.equipped" {{#if equipped}}checked{{/if}}> 액터에 추가할 때 장착</label>{{/if}}
+        {{#if hasAttuned}}<label class="ncm-import-check"><input type="checkbox" data-draft-path="system.attuned" {{#if attuned}}checked{{/if}}> 조율됨</label>{{/if}}
+        <label>설명 (HTML)<textarea rows="10" data-draft-path="system.description.value">{{description}}</textarea></label>
+      </div>
+      {{/if}}
+      {{#if effectsTab}}
+      {{#if activity}}<div class="ncm-workbench__card"><h3>발동 및 대상</h3>
+        {{#if activation}}<label>발동 방식<select data-activity-path="activation.type" data-override="activation">{{#each activationChoices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
+        {{#if target}}<label>적용 대상<select data-activity-path="target.affects.type" data-override="target">{{#each targetChoices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
+      </div>{{/if}}
+      <div class="ncm-workbench__card">
+        <h3>활성 효과</h3>
+        {{#if activities}}<label>활동 적용 효과 연결<select name="draftActivity">{{#each activities}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>{{/if}}
+        {{#each effects}}
+        <div class="ncm-import-effect">
+          <img src="{{img}}" alt="">
+          <div><label>효과 이름<input data-effect-id="{{_id}}" data-effect-path="name" value="{{name}}"></label><small class="ncm-workbench__muted">{{#if transfer}}상시 전이{{else}}활동 적용{{/if}}</small>
+          {{#unless customRule}}<div class="ncm-import-duration"><label>지속 시간(초)<input type="number" min="0" data-effect-id="{{_id}}" data-effect-path="duration.seconds" value="{{duration.seconds}}"></label><label>라운드<input type="number" min="0" data-effect-id="{{_id}}" data-effect-path="duration.rounds" value="{{duration.rounds}}"></label></div>{{/unless}}</div>
+          <button type="button" data-action="removeEffect" data-id="{{_id}}" title="효과 삭제"><i class="fa-solid fa-trash"></i></button>
+        </div>
+        {{else}}<p class="ncm-workbench__muted">활성 효과가 없습니다.</p>{{/each}}
+        {{#if commonPackAvailable}}
+        <div class="ncm-import-search"><input name="effectQuery" value="{{effectQuery}}" placeholder="공용 효과 검색"><button type="button" data-action="effectSearch"><i class="fa-solid fa-search"></i></button></div>
+        <div class="ncm-import-search"><select name="commonEffect" aria-label="공용 효과"><option value="">효과 선택</option>{{#each commonEffects}}<option value="{{id}}">{{name}}</option>{{/each}}</select><button type="button" data-action="addEffect"><i class="fa-solid fa-plus"></i> 추가</button></div>
+        {{/if}}
+      </div>
+      {{#if uses}}
+      <div class="ncm-workbench__card">
+        <h3>사용 횟수</h3>
+        <label>최대 횟수<input data-draft-path="system.uses.max" value="{{uses.max}}"></label>
+        <label>소모 횟수<input type="number" min="0" data-draft-path="system.uses.spent" value="{{uses.spent}}"></label>
+        {{#if recoveryComplex}}<p class="ncm-workbench__muted">복합 충전 설정은 원본을 유지합니다. 상세 워크벤치에서 편집할 수 있습니다.</p>{{else}}<label>충전<select name="draftRecovery">{{#each recoveryChoices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
+      </div>
+      {{/if}}
+      {{/if}}
+      {{else}}
+      <div class="ncm-workbench__empty"><div><i class="fa-solid fa-suitcase"></i><p>왼쪽에서 아이템을 선택하십시오.</p></div></div>
+      {{/if}}
+    </section>
+    <aside class="ncm-import-preview">
+      <h3>적용 미리보기</h3>
+      <div class="ncm-workbench__card ncm-import-target"><img src="{{actorImg}}" alt=""><div><strong>{{actorName}}</strong><small class="ncm-workbench__muted">대상 액터{{#if actorCR}} · CR {{actorCR}}{{/if}}</small></div></div>
+      {{#if draft}}
+      <div class="ncm-workbench__card">
+        <h3 data-preview="name">{{draft.name}}</h3>
+        <dl><dt>명중</dt><dd data-preview="hit">{{preview.hit}}</dd><dt>피해</dt><dd data-preview="damage">{{preview.damage}}</dd></dl>
+        <p class="ncm-workbench__muted">선택한 액티비티 기준</p>
+      </div>
+      <div class="ncm-workbench__card">
+        <h3>원본 값</h3><dl><dt>명중</dt><dd>{{original.hit}}</dd><dt>피해</dt><dd>{{original.damage}}</dd></dl>
+      </div>
+      {{#if destination}}
+      <div class="ncm-workbench__card ncm-import-destination">
+        <h3>{{#if destination.isPack}}컴펜디움에 저장{{else}}아이템 박스에 저장{{/if}}</h3>
+        <label>저장할 이름<input name="destinationName" value="{{destination.name}}"></label>
+        {{#if destination.isPack}}<label>컴펜디움<select name="destinationPack"><option value="">선택</option>{{#each destinations}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
+        <label>저장 폴더<select name="destinationFolder"><option value="">최상위</option>{{#each folders}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+        <div class="ncm-import-buttons"><button type="button" data-action="cancelSave">취소</button><button type="button" class="ncm-workbench__save" data-action="confirmSave">{{#if destination.locked}}잠금 해제 후 저장{{else}}저장{{/if}}</button></div>
+        {{#if destination.locked}}<p class="ncm-workbench__muted">저장 후 잠금을 복원합니다.</p>{{/if}}
+      </div>
+      {{/if}}
+      {{/if}}
+    </aside>
   </div>
-  <div class="ncm-item-library__rows">
-    {{#each rows}}<div><img src="{{img}}" alt=""><span>{{name}}<small>{{type}}</small></span><button type="button" data-action="copy" data-item-id="{{id}}" {{#if ../busy}}disabled{{/if}}>액터에 추가·편집</button></div>
-    {{else}}<p>조건에 맞는 아이템이 없습니다.</p>{{/each}}
-  </div>
-  <footer class="ncm-workbench__header-actions"><span>{{count}}개 · {{page}} / {{pages}} 페이지</span><button type="button" data-action="page" data-direction="-1" {{#unless canPrevious}}disabled{{/unless}}>이전</button><button type="button" data-action="page" data-direction="1" {{#unless canNext}}disabled{{/unless}}>다음</button></footer>
+  <footer class="ncm-workbench__footer ncm-import-footer">
+    <span class="ncm-workbench__muted" role="status">{{#if notice}}{{notice}}{{else}}수정본의 저장 위치를 선택하십시오.{{/if}}</span>
+    <div class="ncm-import-buttons">
+      <button type="button" data-action="save" data-kind="world" {{#unless draft}}disabled{{/unless}}>아이템 박스에 저장</button>
+      <button type="button" data-action="save" data-kind="pack" {{#unless draft}}disabled{{/unless}}>컴펜디움에 저장</button>
+      <button type="button" class="ncm-workbench__save" data-action="save" data-kind="actor" {{#unless draft}}disabled{{/unless}}>{{#if owned}}액터에 수정 적용{{else}}액터에 추가{{/if}}</button>
+    </div>
+  </footer>
 </div>

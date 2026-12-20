@@ -384,6 +384,7 @@
           <div class="ncm-actor-workbench__embedded-item-row">
             <button type="button" data-action="openEmbeddedItem" data-embedded-item-id="{{id}}"><img src="{{img}}" alt=""><span>{{name}}</span><small class="ncm-workbench__muted">{{summary}}</small></button>
             {{#if ../../canManage}}
+            <button type="button" data-action="exportOwnedItem" data-embedded-item-id="{{id}}">내보내기</button>
             <button type="button" data-action="duplicateEmbeddedItem" data-embedded-item-id="{{id}}">복제</button>
             <button type="button" data-action="deleteEmbeddedItem" data-embedded-item-id="{{id}}">삭제</button>
             {{/if}}
@@ -395,7 +396,7 @@
         <div class="ncm-actor-workbench__item-import" data-owned-item-drop>
           <p>기존 아이템을 여기에 끌어 놓거나 UUID로 가져옵니다.</p>
           <label>월드·컴펜디움 아이템 UUID<input type="text" name="itemImportUuid" placeholder="Item.… 또는 Compendium.…"></label>
-          <button type="button" data-action="importOwnedItem">소유 항목으로 복사</button>
+          <button type="button" data-action="importOwnedItem">가져오기 및 수정</button>
         </div>
         {{/if}}
       </div>

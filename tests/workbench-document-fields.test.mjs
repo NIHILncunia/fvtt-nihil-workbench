@@ -582,11 +582,18 @@ test(
       result.rows[0].id,
       'spell'
     );
-    await app.constructor.DEFAULT_OPTIONS.actions.copy.call(
+    const source = { _id: 'spell', name: '빛', type: 'spell', system: {} };
+    const item = { id: 'spell', uuid: 'Compendium.pack.Item.spell', pack: 'pack', documentName: 'Item', toObject: () => structuredClone(source) };
+    pack.getDocument = async () => item;
+    await app.constructor.DEFAULT_OPTIONS.actions.select.call(
       app,
       { preventDefault() {} },
       { dataset: { itemId: 'spell' } },
     );
+    assert.equal(app.draft.name, '빛');
+    app.draft.name = '변형 빛';
+    assert.equal(source.name, '빛');
+    await app.constructor.DEFAULT_OPTIONS.actions.save.call(app, {}, { dataset: { kind: 'actor' } });
     assert.equal(
       copies,
       0
