@@ -10,6 +10,7 @@ import {
   MODULE_ID,
   actorCombat,
   combatContext,
+  readResolve,
   resolveActor,
   saveResolve,
   statusId,
@@ -48,7 +49,8 @@ import {
 
 import {
   chooseCondition,
-  injectResolveSheet
+  injectResolveSheet,
+  resolvePanelHtml
 } from '../scripts/resolve/sheet.mjs';
 
 test(
@@ -1710,21 +1712,47 @@ test(
 );
 
 test(
-  '시트는 HP 바로 아래 원·노랑·빨강·톱니를 넣고 무최대 축은 숨김',
+  '시트는 투지·의지 능력치 칸에 칸 원을 넣고 HP 아래 블록은 지움, 팝업 본문은 원·노랑·빨강·톱니',
   () => {
-    const inserted = [];
-    const hp = {
-      after: block => inserted.push(block)
+    const makeBox = ability => {
+      const added = [];
+      return {
+        dataset: {
+          ability: ability
+        },
+        classList: {
+          add: name => added.push(name)
+        },
+        added: added,
+        listeners: [],
+        children: [],
+        setAttribute(name, value) {
+          this[name] = value;
+        },
+        querySelector: selector => selector === '.label' ? null : null,
+        append(child) {
+          this.children.push(child);
+        },
+        addEventListener(type, callback, capture) {
+          this.listeners.push([ type, capture ]);
+        }
+      };
     };
+    let removed = 0;
+    const boxes = [ makeBox('grit'), makeBox('will') ];
     const root = {
       ownerDocument: {
         createElement: () => ({
-          setAttribute() {},
-          addEventListener() {},
-          innerHTML: ''
+          innerHTML: '',
+          className: ''
         })
       },
-      querySelector: selector => selector.includes('.meter.hit-points') ? hp : null
+      querySelector: selector => selector === '.ncm-resolve-block' ? {
+        remove: () => {
+          removed += 1;
+        }
+      } : null,
+      querySelectorAll: () => boxes
     };
     const npc = actor(
       '적',
@@ -1740,38 +1768,35 @@ test(
         }
       }
     );
-    injectResolveSheet(
-      {
-        actor: npc
-      },
-      root
-    );
-    assert.match(
-      inserted[0].innerHTML,
-      /is-shaken/
-    );
-    assert.match(
-      inserted[0].innerHTML,
-      /is-broken/
-    );
     assert.equal(
-      (inserted[0].innerHTML.match(/class="ncm-resolve-slot /g) ?? []).length,
-      5
+      injectResolveSheet(
+        {
+          actor: npc
+        },
+        root
+      ),
+      true
     );
-    injectResolveSheet(
-      {
-        actor: actor('설정 없는 적')
-      },
-      root
-    );
-    assert.match(
-      inserted[1].innerHTML,
-      /data-resolve-settings/
-    );
-    assert.doesNotMatch(
-      inserted[1].innerHTML,
-      /ncm-resolve-slot /
-    );
+    assert.equal(removed, 1);
+    assert.match(boxes[0].children[0].className, /is-shaken/);
+    assert.match(boxes[1].children[0].className, /is-broken/);
+    assert.equal((boxes[0].children[0].innerHTML.match(/<i /g) ?? []).length, 3);
+    assert.deepEqual(boxes[0].listeners, [ [ 'click', true ] ]);
+    assert.ok(boxes[0].added.includes('ncm-resolve-ability'));
+    const {
+      profile,
+      state
+    } = readResolve(npc);
+    const html = resolvePanelHtml(profile, state, '투지');
+    assert.match(html, /is-shaken/);
+    assert.match(html, /is-broken/);
+    assert.match(html, /is-focus/);
+    assert.equal((html.match(/class="ncm-resolve-slot /g) ?? []).length, 5);
+    assert.match(html, /data-resolve-recover/);
+    const empty = readResolve(actor('설정 없는 적'));
+    const blank = resolvePanelHtml(empty.profile, empty.state);
+    assert.match(blank, /data-resolve-settings/);
+    assert.doesNotMatch(blank, /ncm-resolve-slot /);
   }
 );
 

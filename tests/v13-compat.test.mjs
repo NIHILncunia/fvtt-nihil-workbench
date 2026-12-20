@@ -474,7 +474,7 @@ test(
 );
 
 test(
-  'v13 resolve block mounts once after the NPC header meter and registers native status IDs',
+  'v13 resolve ability boxes get slot pips, legacy block is removed, and native status IDs register',
   () => {
     globalThis.CONFIG.statusEffects = [{ id: 'prone' }];
     registerResolveStatuses();
@@ -487,22 +487,25 @@ test(
       resolvePcEffectDisplay('nihil-resolve-white-oath'),
       { img: 'icons/svg/angel.svg' },
     );
-    let block;
-    const hp = { after: (element) => { block = element; } };
+    let removed = 0;
+    const pipsAdded = [];
+    const box = {
+      dataset: { ability: 'grit' },
+      classList: { add: () => {} },
+      setAttribute: () => {},
+      querySelector: (selector) => (selector === '.label' ? { after: (element) => pipsAdded.push(element) } : null),
+      addEventListener: () => {},
+    };
     const root = {
-      ownerDocument: { createElement: () => ({
-        setAttribute: () => {},
-        addEventListener: () => {},
-        remove: () => { block = null; },
-      }) },
+      ownerDocument: { createElement: () => ({ innerHTML: '', className: '' }) },
       querySelector: (selector) => {
-        if (selector === '.ncm-resolve-block') return block;
-        assert.match(
+        assert.equal(
           selector,
-          /\.sheet-header \.meter\.hit-points\.sectioned/,
+          '.ncm-resolve-block',
         );
-        return hp;
+        return { remove: () => { removed += 1; } };
       },
+      querySelectorAll: () => [box],
     };
     const app = { actor: { type: 'npc', items: [] } };
     assert.equal(
@@ -512,7 +515,6 @@ test(
       ),
       true,
     );
-    const original = block;
     assert.equal(
       injectResolveSheet(
         app,
@@ -520,13 +522,17 @@ test(
       ),
       true,
     );
-    assert.notEqual(
-      block,
-      original,
+    assert.equal(
+      removed,
+      2,
+    );
+    assert.equal(
+      pipsAdded.length,
+      2,
     );
     assert.match(
-      block.innerHTML,
-      /투지·의지 설정/,
+      pipsAdded[1].className,
+      /is-unset/,
     );
   },
 );

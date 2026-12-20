@@ -1,4 +1,3 @@
-import { resolveHitPointAnchor } from '../shared/compat.mjs';
 import {
   GROUPS
 } from './parser.mjs';
@@ -289,26 +288,17 @@ export async function recoverDialog(input) {
   );
 }
 
-export function injectResolveSheet(
-  app,
-  html
+const ABILITY_AXES = Object.freeze({
+  grit: '투지',
+  will: '의지'
+});
+
+/** 팝업 본문: 축마다 칸 원·단계·조건 단추, 톱니(설정), 전투 사이 회복. */
+export function resolvePanelHtml(
+  profile,
+  state,
+  focus = null
 ) {
-  const input = app.actor ?? app.document;
-  if (!globalThis.game?.user?.isGM || input?.type !== 'npc') return false;
-  const root = html?.querySelector ? html : html?.[0];
-  if (!root?.ownerDocument) return false;
-  root.querySelector('.ncm-resolve-block')?.remove();
-  const hp = resolveHitPointAnchor(root);
-  const {
-    profile,
-    state
-  } = readResolve(input);
-  const block = root.ownerDocument.createElement('section');
-  block.className = 'ncm-resolve-block';
-  block.setAttribute(
-    'aria-label',
-    '투지와 의지'
-  );
   const axes = AXES.filter(axis => {
     return profile.max[axis];
   });
@@ -328,26 +318,148 @@ export function injectResolveSheet(
         return `<button type="button" class="ncm-resolve-slot ${index < state.current[axis] ? 'is-filled' : ''}" data-resolve-axis="${axis}" aria-label="${axis} 1칸 차감. 우클릭하면 1칸 향상" title="클릭: 1칸 차감 / 우클릭: 1칸 향상"></button>`;
       }
     ).join('');
-    return `<div class="ncm-resolve-row ${name === '흔들림' ? 'is-shaken' : name === '꺾임' ? 'is-broken' : ''}"><strong>${axis}</strong><div class="ncm-resolve-slots">${circles}</div><span>${name}</span><button type="button" data-resolve-condition="${axis}">조건</button></div>`;
+    const tone = name === '흔들림' ? 'is-shaken' : name === '꺾임' ? 'is-broken' : '';
+    return `<div class="ncm-resolve-row ${tone} ${axis === focus ? 'is-focus' : ''}"><strong>${axis}</strong><div class="ncm-resolve-slots">${circles}</div><span>${name} ${state.current[axis]}/${profile.max[axis]}</span><button type="button" data-resolve-condition="${axis}">조건</button></div>`;
   }).join('');
-  if (!axes.length) block.className += ' is-empty';
-  block.innerHTML = `<div class="ncm-resolve-tools">${axes.length ? '<span>투지와 의지</span>' : ''}<button type="button" data-resolve-settings aria-label="투지·의지 설정" title="투지·의지 설정"><i class="fa-solid fa-gear"></i></button></div>${rows}${axes.length ? '<button type="button" data-resolve-recover>전투 사이 회복</button>' : ''}`;
-  if (hp) {
-    hp.after(block);
-  } else {
-    (root.querySelector('.window-content') ?? root).prepend(block);
+  const empty = axes.length ? '' : '<p class="ncm-resolve-empty">투지·의지 최대치가 없습니다. 톱니를 눌러 설정하세요.</p>';
+  return `<section class="ncm-resolve-block ${axes.length ? '' : 'is-empty'}" aria-label="투지와 의지"><div class="ncm-resolve-tools"><span>투지와 의지</span><button type="button" data-resolve-settings aria-label="투지·의지 설정" title="투지·의지 설정"><i class="fa-solid fa-gear"></i></button></div>${rows}${empty}${axes.length ? '<button type="button" class="ncm-resolve-recover" data-resolve-recover>전투 사이 회복</button>' : ''}</section>`;
+}
+
+const panels = new Map();
+let PanelClass = null;
+
+function panelClass() {
+  if (PanelClass) return PanelClass;
+  const {
+    ApplicationV2
+  } = globalThis.foundry.applications.api;
+  PanelClass = class ResolvePanel extends ApplicationV2 {
+    static DEFAULT_OPTIONS = {
+      classes: [ 'ncm-resolve-panel' ],
+      window: {
+        title: '투지와 의지',
+        icon: 'fa-solid fa-shield-heart'
+      },
+      position: {
+        width: 320,
+        height: 'auto'
+      }
+    };
+
+    constructor(
+      input,
+      key
+    ) {
+      super({
+        id: `ncm-resolve-panel-${key.replace(/[^\w-]/g, '-')}`
+      });
+      this.input = input;
+      this.key = key;
+      this.focus = null;
+      this.hookId = globalThis.Hooks?.on?.(
+        'updateActor',
+        actor => {
+          if (!this.rendered) return;
+          const target = readResolve(this.input).actor;
+          if (actor === this.input || actor === target || actor?.uuid === target?.uuid) this.render();
+        }
+      );
+    }
+
+    get title() {
+      return `${this.input?.name ?? ''} — 투지와 의지`;
+    }
+
+    async _renderHTML() {
+      const {
+        profile,
+        state
+      } = readResolve(this.input);
+      return resolvePanelHtml(
+        profile,
+        state,
+        this.focus
+      );
+    }
+
+    _replaceHTML(
+      result,
+      content
+    ) {
+      content.innerHTML = result;
+    }
+
+    _onFirstRender(
+      context,
+      options
+    ) {
+      super._onFirstRender?.(
+        context,
+        options
+      );
+      bindResolveControls(
+        this.element,
+        this.input,
+        () => {
+          if (this.rendered) this.render();
+          this.input.sheet?.render?.();
+        }
+      );
+    }
+
+    _onClose(options) {
+      super._onClose?.(options);
+      if (this.hookId != null) globalThis.Hooks?.off?.(
+        'updateActor',
+        this.hookId
+      );
+      panels.delete(this.key);
+    }
+  };
+  return PanelClass;
+}
+
+/** 시트의 투지·의지 능력치 칸을 누르면 여는 팝업. 액터마다 하나만 띄운다. */
+export function openResolvePanel(
+  input,
+  focus = null
+) {
+  assertGM();
+  const key = input.uuid ?? input.id ?? input.name;
+  let panel = panels.get(key);
+  if (!panel) {
+    const Panel = panelClass();
+    panel = new Panel(
+      input,
+      key
+    );
+    panels.set(
+      key,
+      panel
+    );
   }
+  panel.focus = focus;
+  return panel.render({
+    force: true
+  });
+}
+
+function bindResolveControls(
+  element,
+  input,
+  refresh
+) {
   const run = task => Promise.resolve().then(task).catch(error => {
     globalThis.ui?.notifications?.error(error.message);
     console.error(
-      'nihil-compendium-module | 투지·의지 시트',
+      'nihil-compendium-module | 투지·의지',
       error
     );
   });
-  block.addEventListener(
+  element.addEventListener(
     'click',
     event => {
-      const button = event.target.closest('button');
+      const button = event.target.closest('button[data-resolve-settings], button[data-resolve-recover], button[data-resolve-condition], button[data-resolve-axis]');
       if (!button) return;
       event.preventDefault();
       event.stopPropagation();
@@ -371,14 +483,14 @@ export function injectResolveSheet(
             }
           );
         }
-        app.render();
+        refresh();
       });
     }
   );
-  block.addEventListener(
+  element.addEventListener(
     'contextmenu',
     event => {
-      const button = event.target.closest('[data-resolve-axis]');
+      const button = event.target.closest('button[data-resolve-axis]');
       if (!button) return;
       event.preventDefault();
       event.stopPropagation();
@@ -391,9 +503,94 @@ export function injectResolveSheet(
             amount: 1
           }
         );
-        app.render();
+        refresh();
       });
     }
   );
-  return true;
+}
+
+// 능력치 칸 안에서 팝업 대신 원래 동작을 둘 곳: 내성 굴림·숙련 원·톱니·입력 칸.
+const NATIVE_CONTROLS = 'input, select, proficiency-cycle, .saving-throw, .save, [data-action="showConfiguration"], [data-config], .config-button';
+
+/**
+ * NPC 시트(GM)의 투지·의지 능력치 칸에 현재 칸 표시를 넣고, 칸을 누르면 투지·의지 팝업을 연다(2026-12-21 마스터).
+ * 예전에 HP 아래 넣던 블록은 지운다.
+ */
+export function injectResolveSheet(
+  app,
+  html
+) {
+  const input = app.actor ?? app.document;
+  if (!globalThis.game?.user?.isGM || input?.type !== 'npc') return false;
+  const root = html?.querySelector ? html : html?.[0];
+  if (!root?.ownerDocument) return false;
+  root.querySelector('.ncm-resolve-block')?.remove();
+  const {
+    profile,
+    state
+  } = readResolve(input);
+  const boxes = Array.from(root.querySelectorAll?.('.ability-score[data-ability="grit"], .ability-score[data-ability="will"]') ?? []);
+  for (const box of boxes) {
+    const axis = ABILITY_AXES[box.dataset?.ability ?? box.getAttribute?.('data-ability')];
+    if (!axis) continue;
+    box.querySelector?.('.ncm-resolve-pips')?.remove();
+    box.classList?.add('ncm-resolve-ability');
+    const max = profile.max[axis];
+    const current = state.current[axis];
+    const pips = root.ownerDocument.createElement('div');
+    if (max) {
+      const name = stage(
+        current,
+        max
+      );
+      pips.className = `ncm-resolve-pips ${name === '흔들림' ? 'is-shaken' : name === '꺾임' ? 'is-broken' : ''}`;
+      pips.innerHTML = Array.from(
+        {
+          length: max
+        },
+        (
+          _,
+          index
+        ) => `<i class="${index < current ? 'is-filled' : ''}"></i>`
+      ).join('');
+      box.setAttribute?.(
+        'data-tooltip',
+        `${axis} ${name} ${current}/${max} — 눌러서 투지·의지 열기`
+      );
+    } else {
+      pips.className = 'ncm-resolve-pips is-unset';
+      pips.innerHTML = '<span>설정</span>';
+      box.setAttribute?.(
+        'data-tooltip',
+        `${axis} 미사용 — 눌러서 투지·의지 설정`
+      );
+    }
+    const label = box.querySelector?.('.label');
+    if (label?.after) label.after(pips);
+    else box.append?.(pips);
+    if (box.dataset && box.dataset.ncmResolveBound === '1') continue;
+    if (box.dataset) box.dataset.ncmResolveBound = '1';
+    box.addEventListener(
+      'click',
+      event => {
+        if (event.target.closest?.(NATIVE_CONTROLS)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        Promise.resolve().then(() => openResolvePanel(
+          input,
+          axis
+        )).catch(error => {
+          globalThis.ui?.notifications?.error(error.message);
+          console.error(
+            'nihil-compendium-module | 투지·의지 팝업',
+            error
+          );
+        });
+      },
+      true
+    );
+  }
+  const panel = panels.get(input.uuid ?? input.id ?? input.name);
+  if (panel?.rendered) panel.render();
+  return boxes.length > 0;
 }
