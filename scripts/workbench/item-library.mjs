@@ -3,6 +3,7 @@ import { openDocumentWorkbench } from './document-workbench-app.mjs';
 import { prepareActorItemCopy } from './item-copy-adapter.mjs';
 import { createPackDocument, packEditAllowed, workbenchModuleIds, modulePackChoices } from './compendium-adapter.mjs';
 import { addDraftEffects, applyOwnedDraft, changeDraftDamage, damageRows, draftActivities, draftPreview, removeDraftEffect, saveDraftToLibrary, validateDraft } from './item-import-draft.mjs';
+import { activityTypeLabel } from './purpose-activity-adapter.mjs';
 
 export function createFolderInWorkbench({ type, parent = null, pack = null, afterCreate }) {
   return openWorkbenchFolder({
@@ -233,12 +234,12 @@ export function openItemLibrary({ actor, type = '', initialItem = null, mode = '
           types: Object.entries(labels).map(([value, label]) => ({ value, label, selected: value === this.type })),
           draft, sourceName: record?.baseline.name, typeLabel: labels[draft?.type] ?? draft?.type,
           tab: this.tab, combat: this.tab === 'combat', basic: this.tab === 'basic', effectsTab: this.tab === 'effects',
-          activities: draftActivities(draft).map(([id, data]) => ({ id, name: data.name || game.i18n?.localize?.(CONFIG.DND5E?.activityTypes?.[data.type]?.label ?? data.type) || data.type, selected: id === record.activityId })),
+          activities: draftActivities(draft).map(([id, data]) => ({ id, name: data.name || activityTypeLabel(data.type), selected: id === record.activityId })),
           activity, attack: activity?.attack, damage: activity?.damage, damageRows: rows,
           offersWeaponBase: draft?.type === 'weapon' && Boolean(draft.system.damage?.base) && activity?.damage?.includeBase != null,
           attackAbilities: choices({ '': '자동', ...config.abilities, spellcasting: '주문시전 능력', none: '없음' }, activity?.attack?.ability ?? ''),
           critical: activity?.attack?.critical?.threshold ?? '',
-          range: effectiveRange, rangeValue: effectiveRange?.[rangeKey] ?? '', rangeUnits: choices(config.distanceUnits, effectiveRange?.units),
+          range: effectiveRange, rangeValue: effectiveRange?.[rangeKey] ?? activity?.range?.value ?? '', rangeUnits: choices(config.distanceUnits, effectiveRange?.units),
           weaponRange, weaponRangePath: `system.range.${rangeKey}`,
           activation: effectiveActivation, activationChoices: choices(config.activityActivationTypes, effectiveActivation?.type),
           target: effectiveTarget, targetChoices: choices({ '': '원본/미지정', ...config.individualTargetTypes }, effectiveTarget?.affects?.type ?? ''),
