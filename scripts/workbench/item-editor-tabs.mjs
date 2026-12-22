@@ -1,6 +1,8 @@
 // Keep one copy of the original form controls. The basic tab mirrors the
 // frequently used fields, so both the simplified and full editors use the
 // same validation, drafts and save transaction.
+import { enhanceDiceFormulaInput, enhanceWorkbenchDiceInputs } from './dice-formula-input.mjs';
+
 const CLASS_TYPES = new Set(['class', 'subclass']);
 const SECTIONS = {
   activity: ['activities.workspace', 'activity-guide', 'quick-effects', 'damage', 'uses'],
@@ -77,6 +79,7 @@ function mirror(control, label) {
   const copy = control.cloneNode(true);
   copy.removeAttribute('name');
   copy.removeAttribute('id');
+  copy.removeAttribute('hidden');
   for (const key of Object.keys(copy.dataset)) delete copy.dataset[key];
   copy.dataset.workbenchTransient = '';
   copy.setAttribute('aria-label', label);
@@ -109,7 +112,9 @@ function mirror(control, label) {
   };
   copy.addEventListener('input', transfer);
   copy.addEventListener('change', transfer);
-  return field(label, copy);
+  const result = field(label, copy);
+  if (label === '피해 수식' || label === '회복량') enhanceDiceFormulaInput(copy);
+  return result;
 }
 
 function panel(label) {
@@ -410,5 +415,6 @@ export function showItemEditorTab(app, requested = app.activeItemTab) {
   for (const section of layout.querySelectorAll(':scope > [data-item-tab-panel]')) {
     section.hidden = section.dataset.itemTabPanel !== active;
   }
+  enhanceWorkbenchDiceInputs(form);
   if (active === 'basic') renderBasic(app);
 }

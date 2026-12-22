@@ -4,6 +4,7 @@ import { prepareActorItemCopy } from './item-copy-adapter.mjs';
 import { createPackDocument, packEditAllowed, workbenchModuleIds, modulePackChoices } from './compendium-adapter.mjs';
 import { addDraftEffects, applyOwnedDraft, changeDraftDamage, damageRows, draftActivities, draftPreview, removeDraftEffect, saveDraftToLibrary, validateDraft } from './item-import-draft.mjs';
 import { activityTypeLabel } from './purpose-activity-adapter.mjs';
+import { enhanceDiceFormulaInput } from './dice-formula-input.mjs';
 
 export function createFolderInWorkbench({ type, parent = null, pack = null, afterCreate }) {
   return openWorkbenchFolder({
@@ -266,6 +267,7 @@ export function openItemLibrary({ actor, type = '', initialItem = null, mode = '
       _onRender(context, options) {
         super._onRender(context, options);
         const root = this.element.querySelector('.ncm-item-import');
+        for (const input of root.querySelectorAll('[data-damage-formula]')) enhanceDiceFormulaInput(input);
         root.addEventListener('input', event => {
           const field = event.target;
           if (this.busy) return;

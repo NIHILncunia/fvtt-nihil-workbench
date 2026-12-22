@@ -1,4 +1,5 @@
 import { advancementSourceList } from '../shared/advancement-source.mjs';
+import { enhanceDiceFormulaInput } from './dice-formula-input.mjs';
 import { advancementDeletionPaths } from './advancement-complex-fields.mjs';
 
 const GROWTH_PATH = 'flags.ncoc-rule-data.luxterraNpcGrowth';
@@ -257,7 +258,7 @@ function button(text, handler) {
   b.addEventListener('click', handler);
   return b;
 }
-function control(label, value, handler, options = null, type = 'text') {
+function control(label, value, handler, options = null, type = 'text', dice = false) {
   const field = node('label', label);
   const input = node(options ? 'select' : 'input');
   input.dataset.workbenchTransient = '';
@@ -272,6 +273,7 @@ function control(label, value, handler, options = null, type = 'text') {
   input.value = value ?? '';
   input.addEventListener('change', () => handler(input.value));
   field.append(input);
+  if (dice) enhanceDiceFormulaInput(input);
   return field;
 }
 function panel(title) {
@@ -503,7 +505,7 @@ function drawFlow(app, draft, catalog) {
           grid.append(control(label, override[key], value => edit(() => {
             if (value === '') delete override[key];
             else override[key] = key === 'damage' ? value : Number(value);
-          }), null, key === 'damage' ? 'text' : 'number'));
+          }), null, key === 'damage' ? 'text' : 'number', key === 'damage'));
         }
         box.append(node('small', '비어 있는 항목은 기존 성장 값을 사용합니다.'), grid);
       }
@@ -610,7 +612,7 @@ function drawStats(app, draft) {
           data[key] = next;
           storeDraft(app, draft);
         } catch (error) { notify(error); drawStats(app, draft); }
-      }, null, key === 'basic' ? 'text' : 'number'));
+      }, null, key === 'basic' ? 'text' : 'number', key === 'basic'));
       row.append(cell);
     }
     table.append(row);

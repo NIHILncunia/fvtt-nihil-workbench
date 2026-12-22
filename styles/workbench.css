@@ -240,8 +240,18 @@
 .ncm-item-quick__row > button { flex: 0 0 auto; }
 .ncm-item-quick__segments { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .ncm-workbench .ncm-item-quick__segments button[aria-pressed="true"] { border-color: var(--ncm-gold); background: #4a3a24; color: var(--ncm-text); }
-.ncm-item-quick__damage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; align-items: end; }
+.ncm-item-quick__damage { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto; gap: 6px; align-items: end; }
 .ncm-item-quick__damage label { margin: 0; }
+.ncm-dice-formula { display: grid; min-width: 0; gap: 5px; }
+.ncm-dice-formula [hidden] { display: none !important; }
+.ncm-dice-formula__modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.ncm-workbench .ncm-dice-formula__modes button { padding: 0 4px; font-size: 11px; white-space: nowrap; }
+.ncm-workbench .ncm-dice-formula__modes button[aria-pressed="true"] { border-color: var(--ncm-gold); background: #4a3a24; color: var(--ncm-text); }
+.ncm-dice-formula__fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 4px; }
+.ncm-dice-formula__field { display: grid; min-width: 0; gap: 3px; }
+.ncm-workbench .ncm-dice-formula__field input, .ncm-workbench .ncm-dice-formula__field select { width: 100%; min-width: 0; padding-inline: 4px; }
+.ncm-dice-formula__preview { color: var(--ncm-muted); font-size: 11px; overflow-wrap: anywhere; min-height: 1em; }
+.ncm-class-flow__stats td:has(.ncm-dice-formula) { min-width: 230px; }
 .ncm-item-quick__card .ncm-workbench__effect-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ncm-item-quick__card .ncm-workbench__effect-row > span { flex: 1 1 110px; overflow-wrap: anywhere; }
 .ncm-item-quick__card .ncm-workbench__effect-row > button { flex: 0 0 auto; width: auto; white-space: nowrap; }
@@ -268,6 +278,8 @@
 }
 @container (max-width: 480px) {
   .ncm-item-quick__card .ncm-workbench__grid-3 { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ncm-item-quick__damage { grid-template-columns: minmax(0, 1fr) auto; }
+  .ncm-item-quick__damage > :first-child { grid-column: 1 / -1; }
 }
 .ncm-workbench__activity-tab-group { margin-top: 10px; padding: 10px; border: 1px solid var(--ncm-border); border-radius: 5px; }
 .ncm-workbench [data-activity-panel][hidden],
