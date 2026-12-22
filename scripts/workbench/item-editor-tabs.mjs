@@ -214,6 +214,10 @@ function damageRow(row, formulaSelector, typeSelector, removeSelector) {
   box.append(field('피해 유형', type));
   const remove = row.querySelector(removeSelector);
   if (remove) box.append(button('삭제', remove.dataset.action, { ...remove.dataset }));
+  // Keep the calculated formula on its own row so both input modes align
+  // the damage type and remove button with the editable formula controls.
+  const preview = copy.querySelector('.ncm-dice-formula__preview');
+  if (preview) box.append(preview);
   return box;
 }
 

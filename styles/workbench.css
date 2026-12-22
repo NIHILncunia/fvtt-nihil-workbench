@@ -252,8 +252,11 @@
 .ncm-workbench .ncm-item-quick__segments button[aria-pressed="true"] { border-color: var(--ncm-gold); background: #4a3a24; color: var(--ncm-text); }
 .ncm-item-quick__damage { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto; gap: 6px; align-items: end; }
 .ncm-item-quick__damage label { margin: 0; }
+.ncm-item-quick__damage > .ncm-dice-formula__preview { grid-column: 1 / -1; }
+.ncm-item-quick__damage .ncm-dice-formula__field { gap: 4px; }
+.ncm-item-quick__damage .ncm-dice-formula__field > .ncm-workbench__muted { font-size: inherit; color: inherit; }
 .ncm-dice-formula { display: grid; min-width: 0; gap: 5px; }
-.ncm-dice-formula [hidden] { display: none !important; }
+.ncm-dice-formula [hidden], .ncm-dice-formula__preview[hidden] { display: none !important; }
 .ncm-dice-formula__modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .ncm-workbench .ncm-dice-formula__modes button { padding: 0 4px; font-size: 11px; white-space: nowrap; }
 .ncm-workbench .ncm-dice-formula__modes button[aria-pressed="true"] { border-color: var(--ncm-gold); background: #4a3a24; color: var(--ncm-text); }
@@ -290,6 +293,7 @@
   .ncm-item-quick__card .ncm-workbench__grid-3 { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .ncm-item-quick__damage { grid-template-columns: minmax(0, 1fr) auto; }
   .ncm-item-quick__damage > :first-child { grid-column: 1 / -1; }
+  .ncm-item-quick__damage > .ncm-dice-formula__preview { grid-row: 2; }
 }
 .ncm-workbench__activity-tab-group { margin-top: 10px; padding: 10px; border: 1px solid var(--ncm-border); border-radius: 5px; }
 .ncm-workbench [data-activity-panel][hidden],
