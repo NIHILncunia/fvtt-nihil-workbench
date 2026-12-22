@@ -100,20 +100,20 @@ test('Scene submit and compendium creation keep their distinct commands above th
   assert.match(compendium, /data-workbench-panel="list"[\s\S]*data-action="edit" data-entry-id="entry-1"[\s\S]*data-workbench-panel="form"/);
 });
 
-test('Compendium selection and search remain in the list pane', async () => {
+test('Compendium folder navigation and search remain in the list pane', async () => {
   const html = await render('compendium', {
     pack: { name: '시험 팩', locked: true },
-    concepts: [{ value: '시험', selected: true }],
-    packs: [{ id: 'test.pack', name: '시험 팩', selected: true }],
+    currentName: '시험 팩',
+    navigationEntries: [{ key: 'folder:one', name: '하위 폴더', icon: 'fa-solid fa-folder' }],
   });
   const panels = html.split('data-workbench-panel=');
   const list = panels[1];
   const form = panels[2];
-  for (const name of ['packConcept', 'packTarget', 'packSearch']) {
-    assert.ok(list.includes('name="' + name + '"'));
-    assert.ok(!form.includes('name="' + name + '"'));
-  }
-  assert.match(form, /컨셉별 모듈 팩에 직접 등록하고 편집합니다/);
+  assert.ok(list.includes('name="packSearch"'));
+  assert.ok(!form.includes('name="packSearch"'));
+  assert.match(list, /data-nav-key="folder:one"/);
+  assert.match(form, /시험 팩 · 새 항목 등록/);
+  assert.doesNotMatch(html, /name="pack(?:Module|Concept|Target)"/);
 });
 
 test('Creation and deletion controls in every split template are explicit buttons', async () => {

@@ -1,6 +1,7 @@
 import { isWorkbenchUser } from '../shared/workbench-access.mjs';
 import {
   isManagedModuleSource,
+  packTypeLabel,
   WORKBENCH_MODULE_ID,
 } from './module-manifest.mjs';
 const MODULE_ID = WORKBENCH_MODULE_ID;
@@ -24,7 +25,7 @@ export function workbenchModuleIds() {
   return ids.sort((left, right) => (left === MODULE_ID ? -1 : right === MODULE_ID ? 1 : left.localeCompare(right)));
 }
 
-export function modulePackChoices(moduleId = MODULE_ID) {
+export function modulePackChoices(moduleId = MODULE_ID, { allTypes = false } = {}) {
   const concepts = new Map();
   const visit = (
     folders,
@@ -50,7 +51,7 @@ export function modulePackChoices(moduleId = MODULE_ID) {
     .filter(
       (pack) =>
         pack.collection?.startsWith(`${moduleId}.`) &&
-        EDITOR_TYPES.has(pack.documentName) &&
+        (allTypes || EDITOR_TYPES.has(pack.documentName)) &&
         pack.visible !== false &&
         (!pack.metadata?.system ||
           pack.metadata.system === globalThis.game?.system?.id),
@@ -60,7 +61,7 @@ export function modulePackChoices(moduleId = MODULE_ID) {
       name: pack.title ?? pack.metadata?.label ?? pack.collection,
       concept: concepts.get(pack.collection) ?? fallback,
       documentName: pack.documentName,
-      typeLabel: pack.documentName === 'Actor' ? '액터' : '아이템',
+      typeLabel: packTypeLabel(pack.documentName),
       locked: pack.locked,
     }));
 }
@@ -73,13 +74,13 @@ function packModuleId(packId) {
 export function requireModulePack(
   packId,
   documentName,
-  { write = false, allowLocked = false } = {},
+  { write = false, allowLocked = false, allTypes = false } = {},
 ) {
   const pack = globalThis.game?.packs?.get?.(packId);
   if (
     !pack ||
     !packModuleId(packId) ||
-    !modulePackChoices(packModuleId(packId)).some((choice) => choice.id === packId) ||
+    !modulePackChoices(packModuleId(packId), { allTypes }).some((choice) => choice.id === packId) ||
     pack.documentName !== documentName
   ) {
     throw new Error('이 모듈의 지원되는 컴펜디움을 다시 선택하십시오.');
@@ -136,12 +137,13 @@ export function requirePackDocument(document) {
 export function packEditAllowed(
   packId,
   documentName,
+  options = {},
 ) {
   try {
     requireModulePack(
       packId,
       documentName,
-      { write: true },
+      { ...options, write: true },
     );
     return true;
   } catch {

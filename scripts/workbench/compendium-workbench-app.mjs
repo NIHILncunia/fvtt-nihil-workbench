@@ -20,7 +20,13 @@ import {
   openPackItemWorkbench,
   refreshPackItemWorkbenches,
 } from './workbench-app.mjs';
-import { itemTypeChoices } from './item-library.mjs';
+import { createFolderInWorkbench, itemTypeChoices } from './item-library.mjs';
+import {
+  moduleNavigationNode,
+  packFolderNavigation,
+  resolveNavigation,
+  scopedPackEntries,
+} from './compendium-navigation.mjs';
 import { lockWorkbenchControls } from './save-state.mjs';
 import {
   addFolderRow,
@@ -106,9 +112,11 @@ export function getCompendiumWorkbenchClass() {
       position: { width: 1100, height: 760 },
       actions: {
         choose: this._choose,
+        navigate: this._navigate,
         refresh: this._refresh,
         toggleLock: this._toggleLock,
         create: this._create,
+        createPackFolder: this._createPackFolder,
         edit: this._edit,
         duplicateEntry: this._duplicateEntry,
         deleteEntry: this._deleteEntry,
@@ -137,9 +145,10 @@ export function getCompendiumWorkbenchClass() {
           'modules/nihil-compendium-module/templates/workbench/compendium-workbench.hbs',
       },
     };
-    moduleId = WORKBENCH_MODULE_ID;
+    moduleId = '';
     packId = '';
-    concept = '';
+    folderId = null;
+    navigationPath = [];
     query = '';
     page = 0;
     tab = 'entry';
@@ -147,9 +156,23 @@ export function getCompendiumWorkbenchClass() {
     drafts = new Map();
     moduleDrafts = new Map();
     changes = new Map();
-    editingId = WORKBENCH_MODULE_ID;
+    editingId = '';
     moduleErrors = [];
     error = '';
+
+    get draftKey() {
+      return this.folderId ? `${this.packId}:${this.folderId}` : this.packId;
+    }
+
+    selectModule(id) {
+      this.navigationPath = id ? [`module:${id}`] : [];
+      this.moduleId = id;
+      this.editingId = id;
+      this.packId = '';
+      this.folderId = null;
+      this.query = '';
+      this.page = 0;
+    }
 
     captureDraft() {
       if (this.busy || !this.element?.querySelector) return;
@@ -162,7 +185,7 @@ export function getCompendiumWorkbenchClass() {
       const name = this.element.querySelector('[name=packEntryName]');
       if (!name) return;
       this.drafts.set(
-        this.packId,
+        this.draftKey,
         {
           name: name.value,
           type: this.element.querySelector('[name=packEntryType]')?.value,
@@ -277,6 +300,7 @@ export function getCompendiumWorkbenchClass() {
 
     moduleContext() {
       const id = this.editingId;
+      if (!id) return { editable: false, reason: '왼쪽 목록에서 관리할 모듈을 선택하십시오.' };
       const pendingCreate = this.changes.get(id)?.action === 'create';
       const source = pendingCreate ? this.changes.get(id).manifest : moduleSourceOf(id);
       const isNew = id === NEW_MODULE || pendingCreate;
@@ -336,40 +360,40 @@ export function getCompendiumWorkbenchClass() {
 
     async _prepareContext() {
       const moduleIds = workbenchModuleIds();
-      const knownModule = moduleIds.includes(this.moduleId);
-      if (!knownModule && !this.changes.has(this.moduleId) && this.moduleId !== NEW_MODULE)
-        this.moduleId = moduleIds[0] ?? WORKBENCH_MODULE_ID;
-      const choices = knownModule ? modulePackChoices(this.moduleId) : [];
-      const concepts = [...new Set(choices.map((choice) => choice.concept))];
-      if (!concepts.includes(this.concept)) this.concept = concepts[0] ?? '';
-      const packs = choices.filter((choice) => choice.concept === this.concept);
-      if (!packs.some((choice) => choice.id === this.packId))
-        this.packId = packs[0]?.id ?? '';
-      const choice = packs.find((entry) => entry.id === this.packId);
+      const roots = this.moduleOptions().map(option => moduleNavigationNode(
+        option,
+        moduleObject(option.value) ?? this.changes.get(option.value)?.manifest,
+        moduleIds.includes(option.value) ? modulePackChoices(option.value, { allTypes: true }) : [],
+      ));
+      let navigation = resolveNavigation(roots, this.navigationPath);
+      const choice = navigation.trail.find(node => node.kind === 'pack')?.choice;
       const pack = choice
         ? requireModulePack(
           choice.id,
           choice.documentName,
+          { allTypes: true },
         )
         : null;
       const index = pack
-        ? await pack.getIndex({ fields: ['type', 'img'] })
+        ? await pack.getIndex({ fields: ['type', 'img', 'folder'] })
         : new Map();
-      const matches = Array.from(index.values())
-        .filter((entry) =>
-          String(entry.name)
-            .toLocaleLowerCase()
-            .includes(this.query.toLocaleLowerCase()),
-        )
-        .sort((
-          left,
-          right,
-        ) =>
-          String(left.name).localeCompare(
-            String(right.name),
-            'ko',
-          ),
-        );
+      const folders = packFolderNavigation(pack?.folders);
+      if (pack) {
+        navigation.trail.find(node => node.kind === 'pack').children = folders.children;
+        navigation = resolveNavigation(roots, this.navigationPath);
+      }
+      const previousModule = this.moduleId;
+      this.navigationPath = navigation.trail.map(node => node.key);
+      this.moduleId = navigation.trail[0]?.id ?? '';
+      this.packId = choice?.id ?? '';
+      this.folderId = navigation.trail.at(-1)?.kind === 'folder' ? navigation.trail.at(-1).id : null;
+      if (this.moduleId !== previousModule) {
+        this.editingId = this.moduleId;
+        this.moduleErrors = [];
+      }
+      const knownModule = moduleIds.includes(this.moduleId);
+      const nativePack = Boolean(pack && !['Actor', 'Item'].includes(pack.documentName));
+      const matches = pack ? scopedPackEntries(index, folders, this.folderId, this.query) : [];
       const pages = Math.max(
         1,
         Math.ceil(matches.length / 100),
@@ -378,8 +402,8 @@ export function getCompendiumWorkbenchClass() {
         this.page,
         pages - 1,
       );
-      const types = pack ? compendiumCreationTypes(pack.documentName) : {};
-      const draft = this.drafts.get(this.packId) ?? {
+      const types = pack && !nativePack ? compendiumCreationTypes(pack.documentName) : {};
+      const draft = this.drafts.get(this.draftKey) ?? {
         name: '',
         img: '',
         type: Object.keys(types)[0],
@@ -388,6 +412,7 @@ export function getCompendiumWorkbenchClass() {
         pack && packEditAllowed(
           pack.collection,
           pack.documentName,
+          { allTypes: true },
         ),
       );
       if (!this.canManageModules && this.tab !== 'entry') this.tab = 'entry';
@@ -398,21 +423,17 @@ export function getCompendiumWorkbenchClass() {
       if (this.adminPassword === undefined) this.adminPassword = rememberedAdminPassword();
       if (this.rememberPassword === undefined) this.rememberPassword = true;
       return {
-        modules: this.moduleOptions().map((option) => ({
-          ...option,
-          selected: option.value === this.moduleId,
-        })),
-        pendingModule: !knownModule,
-        moduleId: knownModule ? this.moduleId : WORKBENCH_MODULE_ID,
-        concepts: concepts.map((value) => ({
-          value,
-          selected: value === this.concept,
-        })),
-        packs: packs.map((entry) => ({
-          ...entry,
-          selected: entry.id === this.packId,
-        })),
+        pendingModule: Boolean(this.moduleId && !knownModule),
+        moduleId: this.moduleId,
+        breadcrumbs: [{ name: '내 모듈', depth: 0 }, ...navigation.trail.map((node, index) => ({
+          name: node.name, depth: index + 1,
+        }))],
+        currentName: navigation.trail.at(-1)?.name ?? '내 모듈',
+        hasParent: navigation.trail.length > 0,
+        parentDepth: Math.max(0, navigation.trail.length - 1),
+        navigationEntries: navigation.children,
         pack: choice,
+        nativePack,
         query: this.query,
         entries: matches
           .slice(
@@ -423,8 +444,9 @@ export function getCompendiumWorkbenchClass() {
             id: entry._id ?? entry.id,
             name: entry.name,
             img: entry.img,
-            type: types[entry.type] ?? entry.type,
-            canWrite,
+            type: types[entry.type] ?? entry.type ?? choice.typeLabel,
+            folderPath: entry.folderPath,
+            canWrite: canWrite && !nativePack,
           })),
         types: Object.entries(types).map(([value, label]) => ({
           value,
@@ -469,18 +491,6 @@ export function getCompendiumWorkbenchClass() {
         options,
       );
       bindWorkbenchLayout(this);
-      for (const control of this.element.querySelectorAll(
-        '[name=packModule], [name=packConcept], [name=packTarget]',
-      )) {
-        control.addEventListener(
-          'change',
-          (event) =>
-            this.constructor._choose.call(
-              this,
-              event,
-            ),
-        );
-      }
       for (const control of this.element.querySelectorAll('[data-rerender]')) {
         control.addEventListener(
           'change',
@@ -493,30 +503,35 @@ export function getCompendiumWorkbenchClass() {
       event.preventDefault();
       if (this.busy) return;
       this.captureDraft();
-      const moduleId = this.element.querySelector('[name=packModule]')?.value ?? this.moduleId;
-      const moduleChanged = moduleId !== this.moduleId;
-      this.moduleId = moduleId;
-      if (moduleChanged) {
-        this.editingId = moduleId;
-        this.moduleErrors = [];
-      }
-      this.concept = moduleChanged
-        ? ''
-        : this.element.querySelector('[name=packConcept]')?.value ?? '';
-      this.packId = moduleChanged
-        ? ''
-        : this.element.querySelector('[name=packTarget]')?.value ?? '';
       this.query = this.element.querySelector('[name=packSearch]')?.value ?? '';
       this.page = 0;
       this.error = '';
-      // The DOM still belongs to the prior pack; do not recapture it under the new ID.
+      await this.renderNavigation();
+    }
+
+    static async _navigate(event, target) {
+      event.preventDefault();
+      if (this.busy) return;
+      this.captureDraft();
+      const { navKey, navDepth } = target.dataset;
+      this.navigationPath = navKey
+        ? [...this.navigationPath, navKey]
+        : this.navigationPath.slice(0, Number(navDepth));
+      this.query = '';
+      this.page = 0;
+      this.error = '';
+      if (navKey?.startsWith('pack:') || navKey?.startsWith('folder:')) this.tab = 'entry';
+      await this.renderNavigation();
+    }
+
+    async renderNavigation() {
+      // The old DOM belongs to the previous location; skip recapturing its inputs.
+      const list = this.element?.querySelector?.('[data-workbench-scroll="list"]');
+      if (list) list.scrollTop = 0;
       this.busy = true;
       const unlock = lockWorkbenchControls(this);
       try {
-        await super.prototype.render.call(
-          this,
-          { force: true },
-        );
+        await super.render({ force: true });
       } catch (error) {
         this.error = error.message;
         globalThis.ui?.notifications?.error?.(error.message);
@@ -546,7 +561,7 @@ export function getCompendiumWorkbenchClass() {
     static async _toggleLock(event) {
       event.preventDefault();
       if (this.busy || !globalThis.game.user.isGM) return;
-      const choice = modulePackChoices(this.moduleId).find(
+      const choice = modulePackChoices(this.moduleId, { allTypes: true }).find(
         (entry) => entry.id === this.packId,
       );
       if (!choice) return;
@@ -554,6 +569,7 @@ export function getCompendiumWorkbenchClass() {
       const pack = requireModulePack(
         this.packId,
         choice.documentName,
+        { allTypes: true },
       );
       this.busy = true;
       const unlock = lockWorkbenchControls(this);
@@ -571,7 +587,7 @@ export function getCompendiumWorkbenchClass() {
     }
 
     currentChoice() {
-      const choice = modulePackChoices(this.moduleId).find(
+      const choice = modulePackChoices(this.moduleId, { allTypes: true }).find(
         (entry) => entry.id === this.packId,
       );
       if (!choice) throw new Error('컴펜디움을 다시 선택하십시오.');
@@ -583,9 +599,12 @@ export function getCompendiumWorkbenchClass() {
       const pack = requireModulePack(
         this.packId,
         choice.documentName,
+        { allTypes: true },
       );
-      if (!(await pack.getDocument(id)))
+      const document = await pack.getDocument(id);
+      if (!document)
         throw new Error('항목이 삭제되었습니다. 목록을 다시 확인하십시오.');
+      if (!['Actor', 'Item'].includes(choice.documentName)) return document.sheet?.render(true);
       return choice.documentName === 'Actor'
         ? openPackActorWorkbench(
           this.packId,
@@ -681,9 +700,21 @@ export function getCompendiumWorkbenchClass() {
       if (this.busy) return;
       this.captureDraft();
       const packId = this.packId;
-      const choice = modulePackChoices(this.moduleId).find((entry) => entry.id === packId);
+      const choice = modulePackChoices(this.moduleId, { allTypes: true }).find(entry => entry.id === packId);
       if (!choice) return;
-      const draft = this.drafts.get(packId);
+      const folderId = this.folderId;
+      const draftKey = this.draftKey;
+      if (!['Actor', 'Item'].includes(choice.documentName)) {
+        try {
+          const pack = requireModulePack(packId, choice.documentName, { write: true, allTypes: true });
+          const created = await pack.documentClass.createDialog({ folder: folderId }, { pack: packId });
+          if (created) await this.render({ force: true });
+        } catch (error) {
+          globalThis.ui?.notifications?.error?.(error.message);
+        }
+        return;
+      }
+      const draft = this.drafts.get(draftKey);
       this.busy = true;
       const unlock = lockWorkbenchControls(this);
       let created;
@@ -698,10 +729,10 @@ export function getCompendiumWorkbenchClass() {
           choice.documentName,
           {
             ...draft,
-            folder: null,
+            folder: folderId,
           },
         );
-        this.drafts.delete(packId);
+        this.drafts.delete(draftKey);
         this.error = '';
       } catch (error) {
         this.error = error.message;
@@ -728,6 +759,30 @@ export function getCompendiumWorkbenchClass() {
       }
     }
 
+    static async _createPackFolder(event) {
+      event.preventDefault();
+      if (this.busy || !this.packId) return;
+      try {
+        const choice = this.currentChoice();
+        const pack = requireModulePack(this.packId, choice.documentName, { write: true, allTypes: true });
+        const parent = this.folderId;
+        if (['Actor', 'Item'].includes(choice.documentName)) {
+          return createFolderInWorkbench({
+            type: choice.documentName, parent, pack: pack.collection,
+            afterCreate: () => this.render({ force: true }),
+          });
+        }
+        const FolderClass = globalThis.CONFIG?.Folder?.documentClass;
+        const created = await FolderClass.createDialog(
+          { type: choice.documentName, folder: parent },
+          { pack: pack.collection },
+        );
+        if (created) await this.render({ force: true });
+      } catch (error) {
+        globalThis.ui?.notifications?.error?.(error.message);
+      }
+    }
+
     static async _page(
       event,
       target,
@@ -751,10 +806,7 @@ export function getCompendiumWorkbenchClass() {
           NEW_MODULE,
           newModuleDraft(systemDefaults()),
         );
-      this.moduleId = NEW_MODULE;
-      this.editingId = NEW_MODULE;
-      this.packId = '';
-      this.concept = '';
+      this.selectModule(NEW_MODULE);
       this.tab = 'module';
       this.moduleErrors = [];
       await super.prototype.render.call(
@@ -839,8 +891,7 @@ export function getCompendiumWorkbenchClass() {
       if (key !== NEW_MODULE && this.changes.get(key)?.action !== 'create') this.changes.delete(key);
       this.moduleErrors = [];
       if (key === NEW_MODULE) {
-        this.moduleId = workbenchModuleIds()[0] ?? WORKBENCH_MODULE_ID;
-        this.editingId = this.moduleId;
+        this.selectModule('');
       }
       await super.prototype.render.call(
         this,
@@ -877,8 +928,7 @@ export function getCompendiumWorkbenchClass() {
             draft.id,
             draft,
           );
-          this.moduleId = draft.id;
-          this.editingId = draft.id;
+          this.selectModule(draft.id);
         } else {
           const before = moduleSourceOf(draft.id);
           const change = {
@@ -928,8 +978,7 @@ export function getCompendiumWorkbenchClass() {
           { action: 'delete', id: key, title: source.title },
         );
       }
-      this.moduleId = workbenchModuleIds()[0] ?? WORKBENCH_MODULE_ID;
-      this.editingId = key === NEW_MODULE ? this.moduleId : key;
+      this.selectModule('');
       this.tab = 'apply';
       await this.rerender();
     }

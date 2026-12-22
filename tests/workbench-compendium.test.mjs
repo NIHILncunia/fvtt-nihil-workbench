@@ -787,16 +787,31 @@ test(
 );
 
 test(
-  'Compendium manager keeps creation drafts per pack even when changing concepts',
+  'Compendium manager opens each folder level and retains creation drafts when navigating',
   async () => {
     await fixture(async ({ addPack }) => {
       const one = addPack('one'),
         two = addPack('two');
+      one.folders.set('nested', { id: 'nested', name: '강화석', folder: null });
+      game.modules.set('external', { id: 'external', title: 'External', flags: {} });
       const { getCompendiumWorkbenchClass } = await fresh(
         '../scripts/workbench/compendium-workbench-app.mjs',
       );
       const app = new (getCompendiumWorkbenchClass())();
-      app.packId = one.collection;
+      let context = await app._prepareContext();
+      assert.deepEqual(context.navigationEntries.map(entry => entry.id), ['nihil-compendium-module']);
+      const navigate = async dataset => {
+        await app.constructor._navigate.call(app, event, { dataset });
+        return app._prepareContext();
+      };
+      context = await navigate({ navKey: 'module:nihil-compendium-module' });
+      assert.deepEqual(context.navigationEntries.map(entry => entry.name), ['공통', '해양']);
+      context = await navigate({ navKey: 'group:0' });
+      assert.equal(context.navigationEntries[0].id, one.collection);
+      context = await navigate({ navKey: `pack:${one.collection}` });
+      assert.equal(context.navigationEntries[0].name, '강화석');
+      await navigate({ navKey: 'folder:nested' });
+      assert.equal(app.folderId, 'nested');
       app.element = form([
         control(
           'packEntryName',
@@ -811,45 +826,36 @@ test(
           '',
         ),
         control(
-          'packConcept',
-          '해양',
-        ),
-        control(
-          'packTarget',
-          two.collection,
-        ),
-        control(
           'packSearch',
           '',
         ),
       ]);
-      await app.constructor._choose.call(
-        app,
-        event,
-      );
+      await navigate({ navDepth: '1' });
+      app.element = form([]);
+      await navigate({ navKey: 'group:1' });
+      context = await navigate({ navKey: `pack:${two.collection}` });
       assert.equal(
         app.packId,
         two.collection,
       );
       assert.equal(
-        app.drafts.get(one.collection).name,
+        app.drafts.get(`${one.collection}:nested`).name,
         '공통 초안',
       );
       assert.equal(
         app.drafts.has(two.collection),
         false,
       );
-      const context = await app._prepareContext();
       assert.equal(
         context.draft.name,
         '',
       );
       assert.equal(
-        context.packs.length,
-        1,
+        context.breadcrumbs.map(entry => entry.name).slice(-2).join(' / '),
+        '해양 / two',
       );
       assert.equal(
-        context.packs[0].id,
+        context.pack.id,
         two.collection,
       );
     });
@@ -865,7 +871,9 @@ test(
         '../scripts/workbench/compendium-workbench-app.mjs',
       );
       const app = new (getCompendiumWorkbenchClass())();
-      app.packId = pack.collection;
+      pack.folders.set('target-folder', { id: 'target-folder', name: '대상 폴더', folder: null });
+      app.navigationPath = ['module:nihil-compendium-module', 'group:0', `pack:${pack.collection}`, 'folder:target-folder'];
+      await app._prepareContext();
       const name = control(
         'packEntryName',
         '신규',
@@ -893,7 +901,7 @@ test(
         /취소/,
       );
       assert.equal(
-        app.drafts.get(pack.collection).name,
+        app.drafts.get(`${pack.collection}:target-folder`).name,
         '신규',
       );
       let release;
@@ -921,12 +929,13 @@ test(
         writes.length,
         1,
       );
+      assert.equal(writes[0].source.folder, 'target-folder');
       assert.equal(
         name.disabled,
         false,
       );
       assert.equal(
-        app.drafts.has(pack.collection),
+        app.drafts.has(`${pack.collection}:target-folder`),
         false,
       );
       assert.equal(

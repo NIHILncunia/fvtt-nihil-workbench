@@ -1468,6 +1468,102 @@
   overflow: auto;
 }
 
+.ncm-compendium-workbench__breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.ncm-workbench .window-content .ncm-compendium-workbench__breadcrumb button {
+  width: auto;
+  min-height: 24px;
+  height: auto;
+  padding: 1px 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ncm-text);
+}
+.ncm-workbench .window-content .ncm-compendium-workbench__breadcrumb button:hover {
+  border-color: var(--ncm-gold);
+  color: var(--ncm-gold);
+}
+.ncm-compendium-workbench__separator {
+  font-size: 10px;
+  color: var(--ncm-muted);
+}
+.ncm-compendium-workbench__lock-state {
+  margin-left: auto;
+  color: var(--ncm-muted);
+  white-space: nowrap;
+  font-size: 11px;
+}
+.ncm-compendium-workbench__location {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ncm-compendium-workbench__location h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ncm-workbench .window-content .ncm-compendium-workbench__location button {
+  width: 34px;
+  flex: 0 0 34px;
+}
+.ncm-compendium-workbench__list-tools:not(:has(button, input)) {
+  padding: 0;
+  border: 0;
+}
+.ncm-workbench .window-content .ncm-compendium-workbench__up {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-start;
+  background: #211d17;
+  color: var(--ncm-muted);
+}
+.ncm-compendium-workbench__search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  gap: 4px;
+}
+.ncm-workbench .window-content .ncm-compendium-workbench__directory {
+  display: grid;
+  grid-template-columns: 23px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  height: auto;
+  text-align: left;
+  padding: 6px 9px;
+  background: #2a241b;
+}
+.ncm-compendium-workbench__folder-icon {
+  color: var(--ncm-gold);
+  text-align: center;
+  font-size: 17px;
+}
+.ncm-compendium-workbench__directory span {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ncm-compendium-workbench__directory small,
+.ncm-compendium-workbench__result-path {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--ncm-muted);
+  line-height: 1.3;
+}
+.ncm-compendium-workbench__folder-lock,
+.ncm-compendium-workbench__directory-arrow {
+  color: var(--ncm-muted);
+  font-size: 11px;
+}
+.ncm-compendium-workbench__directory-arrow { grid-column: 4; }
+
 .ncm-workbench .window-content .ncm-compendium-workbench__entry {
   height: auto;
   min-height: 36px;

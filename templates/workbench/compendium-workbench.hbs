@@ -3,7 +3,7 @@
     <div class="ncm-workbench__toolbar">
       <div class="ncm-workbench__command-group">
         <span>목록</span>
-        <div class="ncm-workbench__command-buttons"><button type="button" data-action="choose"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 선택·검색 적용</button><button type="button" data-action="refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i> 목록 새로고침</button></div>
+        <div class="ncm-workbench__command-buttons"><button type="button" data-action="refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i> 목록 새로고침</button></div>
       </div>
       {{#if canToggleLock}}
       <details class="ncm-workbench__menu" data-workbench-menu="pack">
@@ -12,9 +12,16 @@
       </details>
       {{/if}}
       {{#if canManageModules}}<div class="ncm-workbench__command-group"><span>모듈</span><div class="ncm-workbench__command-buttons"><button type="button" data-action="newModule"><i class="fa-solid fa-folder-plus" aria-hidden="true"></i> 새 모듈</button></div></div>{{/if}}
-      {{#if pack}}<div class="ncm-workbench__primary"><button type="button" class="ncm-workbench__save" data-action="create" {{#unless canWrite}}disabled{{/unless}}><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> 컴펜디움에 등록하고 편집</button></div>{{/if}}
+      {{#if pack}}<div class="ncm-workbench__primary"><button type="button" class="ncm-workbench__save" data-action="create" {{#unless canWrite}}disabled{{/unless}}><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> {{#if nativePack}}새 항목 만들기{{else}}현재 위치에 등록하고 편집{{/if}}</button></div>{{/if}}
     </div>
-    <div class="ncm-workbench__scope"><i class="fa-solid fa-book" aria-hidden="true"></i> 컴펜디움{{#if pack}} <span aria-hidden="true">/</span> <strong>{{pack.name}}</strong> · {{#if pack.locked}}편집 잠김{{else}}편집 잠금 해제{{/if}}{{/if}}</div>
+    <nav class="ncm-workbench__scope ncm-compendium-workbench__breadcrumb" aria-label="현재 컴펜디움 경로">
+      <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+      {{#each breadcrumbs}}
+        {{#unless @first}}<i class="fa-solid fa-chevron-right ncm-compendium-workbench__separator" aria-hidden="true"></i>{{/unless}}
+        {{#if @last}}<strong aria-current="location">{{name}}</strong>{{else}}<button type="button" data-action="navigate" data-nav-depth="{{depth}}" title="{{name}}">{{name}}</button>{{/if}}
+      {{/each}}
+      {{#if pack}}<span class="ncm-compendium-workbench__lock-state"><i class="fa-solid {{#if pack.locked}}fa-lock{{else}}fa-lock-open{{/if}}" aria-hidden="true"></i> {{#if pack.locked}}편집 잠김{{else}}편집 가능{{/if}}</span>{{/if}}
+    </nav>
     {{#if error}}<p class="ncm-workbench__error" role="alert">{{error}}</p>{{/if}}
   </div>
   <div class="ncm-workbench__pane-switch" role="group" aria-label="워크벤치 표시 영역">
@@ -22,26 +29,28 @@
     <button type="button" data-workbench-show="form" aria-pressed="false"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> 설정 폼</button>
   </div>
   <aside class="ncm-compendium-workbench__list" data-workbench-panel="list">
-      <header class="ncm-workbench__list-heading"><h2>컴펜디움 목록</h2></header>
+      <header class="ncm-workbench__list-heading ncm-compendium-workbench__location"><h2>{{currentName}}</h2>{{#if pack}}<button type="button" data-action="createPackFolder" title="현재 위치에 폴더 만들기" aria-label="현재 위치에 폴더 만들기" {{#unless canWrite}}disabled{{/unless}}><i class="fa-solid fa-folder-plus" aria-hidden="true"></i></button>{{/if}}</header>
     <div class="ncm-compendium-workbench__list-tools">
-      <label>모듈<select name="packModule">{{#each modules}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-      <div class="ncm-workbench__grid-2">
-        <label>컨셉<select name="packConcept">{{#each concepts}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{value}}</option>{{/each}}</select></label>
-        <label>컴펜디움<select name="packTarget">{{#each packs}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}} · {{typeLabel}}</option>{{/each}}</select></label>
-      </div>
-        <label>이름 검색<input type="search" name="packSearch" value="{{query}}" placeholder="컴펜디움 전체 검색"></label>
+        {{#if hasParent}}<button type="button" class="ncm-compendium-workbench__up" data-action="navigate" data-nav-depth="{{parentDepth}}"><i class="fa-solid fa-arrow-turn-up" aria-hidden="true"></i> 상위 폴더</button>{{/if}}
         {{#if pack}}
-      <div class="ncm-workbench__header-actions"><strong>{{total}}개 항목</strong><button type="button" data-action="page" data-direction="-1" {{#unless hasPrevious}}disabled{{/unless}}>이전</button><span>{{pageLabel}}</span><button type="button" data-action="page" data-direction="1" {{#unless hasNext}}disabled{{/unless}}>다음</button></div>
+        <div class="ncm-compendium-workbench__search"><input type="search" name="packSearch" value="{{query}}" placeholder="현재 위치 및 하위 폴더 검색" aria-label="항목 이름 검색"><button type="button" data-action="choose" title="검색" aria-label="검색"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button></div>
+        <div class="ncm-workbench__header-actions"><strong>{{total}}개 항목</strong><button type="button" data-action="page" data-direction="-1" {{#unless hasPrevious}}disabled{{/unless}}>이전</button><span>{{pageLabel}}</span><button type="button" data-action="page" data-direction="1" {{#unless hasNext}}disabled{{/unless}}>다음</button></div>
         {{/if}}
   </div>
-  {{#if pack}}
   <div class="ncm-compendium-workbench__entries" data-workbench-scroll="list">
+    {{#each navigationEntries}}
+    <button type="button" class="ncm-compendium-workbench__directory" data-action="navigate" data-nav-key="{{key}}" title="{{name}}">
+      <i class="{{icon}} ncm-compendium-workbench__folder-icon" aria-hidden="true" {{#if color}}style="color:{{color}}"{{/if}}></i>
+      <span>{{name}}{{#if detail}}<small>{{detail}}</small>{{/if}}</span>
+      {{#if locked}}<i class="fa-solid fa-lock ncm-compendium-workbench__folder-lock" aria-label="편집 잠김"></i>{{/if}}
+      <i class="fa-solid fa-chevron-right ncm-compendium-workbench__directory-arrow" aria-hidden="true"></i>
+    </button>
+    {{/each}}
     {{#each entries}}
-    <div class="ncm-compendium-workbench__entry-row"><button type="button" data-action="edit" data-entry-id="{{id}}" class="ncm-compendium-workbench__entry"><img src="{{img}}" alt=""><span>{{name}}</span><small>{{type}}</small></button>{{#if canWrite}}<button type="button" class="ncm-compendium-workbench__entry-tool" data-action="duplicateEntry" data-entry-id="{{id}}" title="복제" aria-label="{{name}} 복제"><i class="fa-solid fa-copy" aria-hidden="true"></i></button><button type="button" class="ncm-compendium-workbench__entry-tool" data-action="deleteEntry" data-entry-id="{{id}}" data-entry-name="{{name}}" title="삭제" aria-label="{{name}} 삭제"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>{{/if}}</div>
-    {{else}}<p class="ncm-workbench__muted">조건에 맞는 항목이 없습니다.</p>{{/each}}
+    <div class="ncm-compendium-workbench__entry-row"><button type="button" data-action="edit" data-entry-id="{{id}}" class="ncm-compendium-workbench__entry">{{#if img}}<img src="{{img}}" alt="">{{else}}<i class="fa-solid fa-file" aria-hidden="true"></i>{{/if}}<span>{{name}}{{#if folderPath}}<small class="ncm-compendium-workbench__result-path">{{folderPath}}</small>{{/if}}</span><small>{{type}}</small></button>{{#if canWrite}}<button type="button" class="ncm-compendium-workbench__entry-tool" data-action="duplicateEntry" data-entry-id="{{id}}" title="복제" aria-label="{{name}} 복제"><i class="fa-solid fa-copy" aria-hidden="true"></i></button><button type="button" class="ncm-compendium-workbench__entry-tool" data-action="deleteEntry" data-entry-id="{{id}}" data-entry-name="{{name}}" title="삭제" aria-label="{{name}} 삭제"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>{{/if}}</div>
+    {{/each}}
+    {{#unless navigationEntries.length}}{{#unless entries.length}}<p class="ncm-workbench__muted">현재 위치에 표시할 항목이 없습니다.</p>{{/unless}}{{/unless}}
   </div>
-  {{else}}{{#if pendingModule}}<p class="ncm-workbench__muted">아직 적용하지 않은 모듈입니다. 적용한 뒤에 항목을 등록할 수 있습니다.</p>{{/if}}
-      {{/if}}
     </aside>
 
   <section class="ncm-compendium-workbench__content" data-workbench-scroll="form" data-workbench-panel="form">
@@ -137,18 +146,27 @@
     </fieldset>
     {{else}}<p class="ncm-workbench__muted">적용 대기 중인 모듈 변경이 없습니다. 「모듈·팩·폴더」 탭에서 고친 뒤 적용 대기에 담으십시오.</p>{{/if}}
     {{else}}
-    <p>컨셉별 모듈 팩에 직접 등록하고 편집합니다. 저장한 데이터는 이 모듈의 컴펜디움에 남습니다.</p>
       {{#if pack}}
       {{#unless canWrite}}<p class="ncm-workbench__muted">현재 팩은 조회만 가능합니다. 편집 잠금과 팩 소유 권한을 확인하십시오.</p>{{/unless}}
+      {{#if nativePack}}
+      <fieldset class="ncm-workbench__card"><legend>{{currentName}}</legend><p>목록에서 항목을 선택하면 해당 문서 편집기가 열립니다.</p><button type="button" data-action="create" {{#unless canWrite}}disabled{{/unless}}><i class="fa-solid fa-plus" aria-hidden="true"></i> 새 항목 만들기</button></fieldset>
+      {{else}}
       <fieldset class="ncm-workbench__card">
-        <legend>새 데이터 등록</legend>
+        <legend>{{currentName}} · 새 항목 등록</legend>
         <div class="ncm-workbench__grid-2">
           <label>이름<input type="text" name="packEntryName" value="{{draft.name}}" placeholder="새 항목 이름"></label>
           <label>유형<select name="packEntryType">{{#each types}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         </div>
         <label>이미지 경로<input type="text" name="packEntryImg" value="{{draft.img}}" placeholder="modules/{{moduleId}}/assets/..."></label>
       </fieldset>
-      {{else}}<p class="ncm-workbench__notice">이 모듈에 등록된 액터·아이템 컴펜디움이 없습니다.</p>{{/if}}
+      {{/if}}
+      {{else}}
+        <fieldset class="ncm-workbench__card"><legend>{{currentName}}</legend>
+          {{#if pendingModule}}<p>아직 적용하지 않은 모듈입니다. 적용한 뒤에 항목을 등록할 수 있습니다.</p>
+          {{else}}<p>왼쪽에서 폴더 또는 컴펜디움을 열어 항목을 찾아보십시오.</p>{{/if}}
+          {{#if moduleId}}{{#if canManageModules}}<button type="button" data-action="switchTab" data-tab="module"><i class="fa-solid fa-folder-gear" aria-hidden="true"></i> 모듈·팩·폴더 관리</button>{{/if}}{{/if}}
+        </fieldset>
+      {{/if}}
     {{/if}}
     </section>
 </div>
