@@ -242,6 +242,9 @@
 .ncm-workbench .ncm-item-quick__segments button[aria-pressed="true"] { border-color: var(--ncm-gold); background: #4a3a24; color: var(--ncm-text); }
 .ncm-item-quick__damage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; align-items: end; }
 .ncm-item-quick__damage label { margin: 0; }
+.ncm-item-quick__card .ncm-workbench__effect-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ncm-item-quick__card .ncm-workbench__effect-row > span { flex: 1 1 110px; overflow-wrap: anywhere; }
+.ncm-item-quick__card .ncm-workbench__effect-row > button { flex: 0 0 auto; width: auto; white-space: nowrap; }
 .ncm-class-flow { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.2fr); gap: 12px; align-items: start; }
 .ncm-class-flow__levels { display: flex; flex-direction: column; align-items: stretch; max-height: 580px; overflow: auto; }
 .ncm-workbench .ncm-class-flow__level { text-align: left; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; background: var(--ncm-panel); border-radius: 0; border-width: 0 0 1px; padding: 8px; width: 100%; height: auto !important; min-height: 32px; flex: 0 0 auto; align-items: start; line-height: 1.4; }
