@@ -304,6 +304,22 @@ test('builds minimal ActiveEffect payloads for on-hit conditions and passive cha
   });
 });
 
+test('builds Foundry 13 effects with core change keys and round duration', async () => {
+  const oldGame = globalThis.game;
+  globalThis.game = { release: { generation: 13 } };
+  try {
+    const { buildOnHitStatusEffectData, buildPassiveEffectData } = await loadAdapter();
+    const hit = buildOnHitStatusEffectData({ name: 'Prone', statusId: 'prone', rounds: 2 });
+    assert.deepEqual(hit.duration, { rounds: 2 });
+    assert.deepEqual(hit.changes, []);
+    const passive = buildPassiveEffectData({ name: 'AC +2', key: 'system.attributes.ac.bonus', type: 'add', value: '2' });
+    assert.deepEqual(passive.changes, [{ key: 'system.attributes.ac.bonus', mode: 2, value: '2', priority: null }]);
+    assert.equal(passive.system, undefined);
+  } finally {
+    globalThis.game = oldGame;
+  }
+});
+
 test('saves basic item fields through a partial Item.update call', async () => {
   const { saveBasicItem } = await loadAdapter();
   const calls = [];

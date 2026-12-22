@@ -137,6 +137,7 @@ export function editEffect(
   const app = new Class({
     title: `${effect.name ?? '효과'} · 효과 편집`,
     parentName: effect.parent?.name ?? '연결 대상 없음',
+    enchantment: source.type === 'enchantment',
     effectType:
       source.type === 'enchantment' ? '아이템 마법 부여' : '일반 효과',
     help: '변경값, 지속시간과 상태를 편집합니다. 빈 지속시간은 제한 없음이며 시작 시간은 자동으로 바꾸지 않습니다.',

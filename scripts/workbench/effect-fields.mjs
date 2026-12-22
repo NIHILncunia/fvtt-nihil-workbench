@@ -4,6 +4,7 @@ import {
   isValidStoredEffectChange,
 } from '../shared/effect-change-types.mjs';
 import { addDeletion } from '../shared/deletion.mjs';
+import { registeredStatusChoices } from './status-options.mjs';
 
 const SHOW_ICON_CHOICES = Object.freeze({
   2: '항상 표시',
@@ -352,29 +353,8 @@ export function effectStatusOptions(
   selected,
   configured = [],
 ) {
-  const choices = new Map(
-    selected.map((id) => [
-      id,
-      {
-        id,
-        label: id,
-      },
-    ]),
-  );
-  for (const status of configured) {
-    if (!status.id) continue;
-    const label = status.name ?? status.label ?? status.id;
-    choices.set(
-      status.id,
-      {
-        id: status.id,
-        label: globalThis.game?.i18n?.localize?.(label) ?? label,
-      },
-    );
-  }
-  return Array.from(choices.values()).map((entry) => ({
-    ...entry,
-    checked: selected.includes(entry.id),
+  return registeredStatusChoices(configured, selected).map(({ id, label }) => ({
+    id, label, checked: selected.includes(id),
   }));
 }
 

@@ -4,9 +4,9 @@
     {{#each fields}}
     {{#if effectChanges}}
     <section class="ncm-document-workbench__changes" data-effect-changes><h3>효과 변경값</h3>
-      <p>변경 경로는 예를 들어 system.attributes.ac.bonus를 사용합니다. 여러 변경값을 함께 설정할 수 있습니다.</p>
+      <p>검색으로 등록된 효과 키를 선택합니다. 여러 변경값을 함께 설정할 수 있습니다.</p>
       {{#each ../changeRows}}<div data-effect-change>
-        <label>변경 경로<input data-change-key value="{{key}}"></label>
+        <label>효과 키<span class="ncm-effect-key-control"><input type="text" data-change-key value="{{key}}" placeholder="효과 키 선택" readonly {{#unless ../../canEdit}}disabled{{/unless}}><button type="button" data-action="pickChangeKey" title="효과 키 검색" aria-label="효과 키 검색" {{#unless ../../canEdit}}disabled{{/unless}}><i class="fa-solid fa-magnifying-glass"></i></button></span></label>
         <label>적용 방식<select data-change-type>{{#each types}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         <label>우선순위<input type="number" data-change-priority value="{{priority}}"></label>
         <button type="button" data-action="removeChange" data-change-index="{{index}}">제거</button>

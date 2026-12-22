@@ -32,6 +32,8 @@ import {
 import { createItemWorkbenchPanel } from './item-workbench-panel.mjs';
 import { editEffect } from './effect-workbench-app.mjs';
 import { effectChangeTypeOptions } from '../shared/effect-change-types.mjs';
+import { registeredStatusChoices } from './status-options.mjs';
+import { pickEffectKey, applyEffectKeySelection } from './effect-key-picker.mjs';
 import { editOwnership } from './ownership-workbench-app.mjs';
 import { requireWriteResult, requireWritableItem } from './write-result.mjs';
 import { lockWorkbenchControls, rebaseItemDraftSnapshot } from './save-state.mjs';
@@ -111,9 +113,6 @@ const RECOVERY_PERIOD_LABELS = Object.freeze({
 });
 const WEIGHT_UNIT_LABELS = Object.freeze({ lb: '파운드 (lb)', tn: '톤 (tn)', kg: '킬로그램 (kg)', Mg: '메가그램 (Mg)' });
 const CURRENCY_LABELS = Object.freeze({ pp: '백금화 (pp)', gp: '금화 (gp)', ep: '호박금화 (ep)', sp: '은화 (sp)', cp: '동화 (cp)' });
-const STATUS_LABELS = Object.freeze({
-  dead: '사망', coverHalf: '절반 엄폐', coverThreeQuarters: '3/4 엄폐', coverTotal: '완전 엄폐', burrowing: '굴착 중', concentrating: '집중 중', dodging: '회피 중', ethereal: '에테르 상태', flying: '비행 중', hiding: '은신 중', hovering: '공중 정지', marked: '표시됨', sleeping: '수면 중', stable: '안정화', bleeding: '출혈', blinded: '실명', burning: '연소', charmed: '매혹', cursed: '저주', dehydration: '탈수', deafened: '실청', diseased: '질병', exhaustion: '탈진', falling: '낙하 중', frightened: '공포', grappled: '속박', incapacitated: '행동불능', invisible: '투명', malnutrition: '영양실조', paralyzed: '마비', petrified: '석화', poisoned: '중독', prone: '넘어짐', restrained: '포박', silenced: '침묵', stunned: '충격', suffocation: '질식', surprised: '놀람', transformed: '변형 중', unconscious: '의식불명', encumbered: '과중량', heavilyEncumbered: '심한 과중량', exceedingCarryingCapacity: '소지 중량 초과', flanking: '협공 중', flanked: '협공당함', exhausted: '탈진', hasted: '가속', slowed: '감속', concentration: '집중 중', rage: '격노', distracted: '산만', disengage: '이탈 중', cover: '엄폐', turned: '퇴치됨',
-});
 
 const SECTION_GUIDES = Object.freeze({
   basic: '아이템의 기본 정보를 관리합니다. 세부 항목의 사용법은 아래 하위 섹션 가이드를 확인하십시오.',
@@ -160,7 +159,7 @@ const SECTION_GUIDES = Object.freeze({
   'on-hit.create': '새 상태 효과를 만들어 선택한 액티비티에 바로 연결합니다.',
   passive: '아이템을 소유하거나 장착하는 동안 적용되는 지속 효과를 관리합니다.',
   'passive.list': '현재 아이템의 전이형 지속 효과 목록입니다.',
-  'passive.create': '시스템 데이터 변경 경로와 값을 지정해 새 지속 효과를 만듭니다.',
+  'passive.create': '등록된 효과 키를 선택하고 적용 방식과 값을 지정합니다.',
 });
 
 const BUTTON_GUIDES = Object.freeze({
@@ -187,7 +186,7 @@ const FIELD_GUIDES = Object.freeze({
   newActivityType: '빠른 추가로 만들 수 없는 고급 액티비티의 원본 유형을 선택합니다.', newActivityName: '새 고급 액티비티의 이름입니다. 비워도 생성할 수 있습니다.', activityName: '현재 선택한 액티비티의 표시 이름입니다.', activityWorkspaceNewType: '새로 작성할 액티비티의 유형입니다. 선택한 뒤 작성 폼을 엽니다.', activityWorkspaceName: '액티비티의 표시 이름입니다.', activityWorkspaceActivationType: '액티비티를 발동하는 방식입니다.', activityWorkspaceActivationValue: '발동에 필요한 행동 횟수나 수치입니다.', activityWorkspaceActivationCondition: '발동에 필요한 추가 조건입니다.', activityWorkspaceUsesSpent: '이미 소모한 액티비티 사용 횟수입니다.', activityWorkspaceUsesMax: '액티비티의 최대 사용 횟수입니다. 숫자나 수식을 사용할 수 있습니다.', activityWorkspaceRangeValue: '액티비티가 닿는 거리입니다.', activityWorkspaceRangeUnits: '사거리에 사용하는 단위입니다.', activityWorkspaceRangeSpecial: '일반 거리로 표현할 수 없는 특수 사거리입니다.', activityWorkspaceTargetType: '직접 지정할 대상의 종류입니다.', activityWorkspaceTargetCount: '직접 지정할 대상 수입니다.', activityWorkspaceTargetSpecial: '일반 대상 유형으로 표현할 수 없는 대상 규칙입니다.', activityWorkspaceTemplateType: '범위 템플릿의 형태입니다.', activityWorkspaceTemplateSize: '범위 템플릿의 크기입니다.', activityWorkspaceTemplateUnits: '범위 템플릿의 단위입니다.', activityWorkspaceHealingFormula: '회복량 주사위식입니다.', activityWorkspaceAttackAbility: '공격에 사용할 능력치입니다.', activityWorkspaceAttackBonus: '공격 굴림에 더할 보너스입니다.', activityWorkspaceSaveDc: '대상이 넘어야 하는 내성 난이도입니다.', activityWorkspaceSaveCalculation: '내성 난이도의 계산 방식을 지정합니다.', activityWorkspaceSaveOnSave: '내성에 성공했을 때의 피해 처리입니다.',
   newAdvancementType: '추가할 성장 항목의 종류를 선택합니다.', newAdvancementTitle: '새 성장 항목의 제목입니다.',
   baseDamageFormula: '아이템의 기본 피해 주사위식입니다.', baseDamageTypes: '기본 피해에 적용할 피해 유형입니다.', usesSpent: '이미 소모한 사용 횟수입니다.', usesMax: '최대 사용 횟수입니다. 숫자나 @prof 같은 수식을 사용할 수 있습니다.', usesAutoDestroy: '사용 횟수를 모두 쓰면 아이템을 자동으로 삭제합니다.',
-  onHitName: '새 명중 시 효과의 이름입니다.', onHitStatus: '명중 시 적용할 상태입니다.', onHitRounds: '효과가 지속될 라운드 수입니다.', passiveName: '새 지속 효과의 이름입니다.', passiveKey: '변경할 시스템 데이터의 내부 경로입니다. 고급 기능입니다.', passiveMode: '기존 값에 새 값을 어떤 방식으로 적용할지 정합니다.', passiveValue: '지속 효과가 적용할 값입니다.',
+  onHitName: '새 명중 시 효과의 이름입니다.', onHitStatus: '명중 시 적용할 상태입니다.', onHitRounds: '효과가 지속될 라운드 수입니다.', passiveName: '새 지속 효과의 이름입니다.', passiveKey: '등록된 효과 키를 검색하여 선택합니다.', passiveMode: '기존 값에 새 값을 어떤 방식으로 적용할지 정합니다.', passiveValue: '지속 효과가 적용할 값입니다.',
   browserSearch: '이름, 유형, 폴더 이름으로 아이템을 검색합니다.', browserType: '표시할 아이템 유형만 골라 봅니다.',
 });
 
@@ -564,6 +563,7 @@ function getWorkbenchClass() {
         deleteOnHitEffect: NihilItemWorkbench._deleteOnHitEffectAction,
         addOnHitStatus: NihilItemWorkbench._addOnHitStatusAction,
         addPassiveEffect: NihilItemWorkbench._addPassiveEffectAction,
+        pickPassiveKey: NihilItemWorkbench._pickPassiveKeyAction,
         createFolder: NihilItemWorkbench._createFolderAction,
         createItem: NihilItemWorkbench._createItemAction,
         duplicateItem: NihilItemWorkbench._duplicateItemAction,
@@ -938,9 +938,10 @@ function getWorkbenchClass() {
         { value: 'half', label: '성공 시 절반 피해' }, { value: 'none', label: '성공 시 피해 없음' }, { value: 'full', label: '성공해도 전체 피해' },
       ];
       const itemTypes = Array.from(new Set(worldItems.map((worldItem) => worldItem.type))).sort();
-      const statusOptions = values(globalThis.CONFIG?.statusEffects).map((status) => ({
+      const statusOptions = registeredStatusChoices(globalThis.CONFIG?.statusEffects).map((status) => ({
         value: status.id,
-        label: STATUS_LABELS[status.id] ?? localize(status.name ?? status.label ?? status.id),
+        label: status.label,
+        name: status.name,
       })).sort((a, b) => a.label.localeCompare(b.label, 'ko'));
       const weightUnits = Object.entries(globalThis.CONFIG?.DND5E?.weightUnits ?? {}).map(([value, data]) => ({ value, label: WEIGHT_UNIT_LABELS[value] ?? localize(data?.label ?? value) }));
       const currencies = Object.entries(globalThis.CONFIG?.DND5E?.currencies ?? {}).map(([value, data]) => ({ value, label: CURRENCY_LABELS[value] ?? localize(data?.label ?? value) }));
@@ -1771,7 +1772,7 @@ function getWorkbenchClass() {
       const statusId = formValue(this.form, 'quickStatus', '');
       if (!statusId) return ui.notifications.warn('상태를 선택하십시오.');
       const select = this.form?.elements?.namedItem?.('quickStatus');
-      const statusName = select?.selectedOptions?.[0]?.textContent?.trim() || statusId;
+      const statusName = select?.selectedOptions?.[0]?.dataset.statusName || statusId;
       const scrollTop = this.element?.querySelector?.('.ncm-workbench__scroll')?.scrollTop ?? 0;
       const growthBefore = growthItemEditSnapshot(item);
       await createOnHitStatusEffect(item, activity, {
@@ -2215,7 +2216,7 @@ function getWorkbenchClass() {
       const statusId = formValue(this.form, 'onHitStatus', '');
       if (!statusId) return ui.notifications.warn('상태를 선택하십시오.');
       const select = this.form?.elements?.namedItem?.('onHitStatus');
-      const statusName = select?.selectedOptions?.[0]?.textContent?.trim() || statusId;
+      const statusName = select?.selectedOptions?.[0]?.dataset.statusName || statusId;
       const growthBefore = growthItemEditSnapshot(item);
       await createOnHitStatusEffect(item, activity, {
         name: formValue(this.form, 'onHitName', '') || statusName,
@@ -2227,12 +2228,22 @@ function getWorkbenchClass() {
       await this.render({ force: true });
     }
 
+    static async _pickPassiveKeyAction(event) {
+      event.preventDefault();
+      const input = this.form?.elements?.namedItem?.('passiveKey');
+      if (!input || input.disabled) return;
+      const selected = await pickEffectKey(input.value);
+      if (selected && this.form?.contains(input)) {
+        applyEffectKeySelection(input, this.form.elements.namedItem('passiveMode'), selected);
+      }
+    }
+
     static async _addPassiveEffectAction(event) {
       event.preventDefault();
       const item = this.selectedItem;
       if (!item) return;
       const key = formValue(this.form, 'passiveKey', '').trim();
-      if (!key) return ui.notifications.warn('활성 효과 변경 경로를 입력하십시오.');
+      if (!key) return ui.notifications.warn('활성 효과 키를 선택하십시오.');
       const growthBefore = growthItemEditSnapshot(item);
       await createPassiveEffect(item, {
         name: formValue(this.form, 'passiveName', '').trim() || '워크벤치 지속 효과',

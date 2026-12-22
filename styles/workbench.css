@@ -98,6 +98,16 @@
 .ncm-workbench__on-hit { border-color: #6d4937; }
 .ncm-workbench__inline-form { display: grid; grid-template-columns: 1fr 1fr 80px auto; gap: 6px; margin-top: 10px; }
 .ncm-workbench__passive-form { display: grid; grid-template-columns: 1fr 1.6fr 120px 1fr auto; gap: 6px; margin-top: 10px; }
+.ncm-effect-key-control { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ncm-effect-key-control input { flex: 1 1 0; min-width: 0; cursor: default; }
+.ncm-workbench .ncm-effect-key-control button { flex: 0 0 auto; width: 32px; padding: 0; }
+.ncm-effect-key-picker { display: grid; gap: 9px; min-width: 0; }
+.ncm-effect-key-filters { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr); gap: 8px; }
+.ncm-effect-key-filters label { display: grid; gap: 4px; }
+.ncm-effect-key-picker select[name="effectKey"] { width: 100%; height: auto; min-height: 250px; overflow: auto; font-size: 12px; }
+.ncm-effect-key-picker select[name="effectKey"] option { padding: 5px 7px; }
+.ncm-effect-key-picker select[name="effectKey"] option:checked { background: #6b5536 linear-gradient(#6b5536, #6b5536); color: #fff4dc; }
+.ncm-effect-key-info { display: grid; gap: 4px; min-height: 65px; padding: 9px; border: 1px solid var(--color-border-light-tertiary, #695c43); border-radius: 4px; overflow-wrap: anywhere; }
 .ncm-workbench__subsection { margin-top: 10px; }
 .ncm-workbench__muted { color: var(--ncm-muted); font-size: 11px; }
 .ncm-workbench__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--ncm-border); background: #1c1915; }

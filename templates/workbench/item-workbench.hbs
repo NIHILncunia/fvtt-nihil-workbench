@@ -737,7 +737,7 @@
             <p class="ncm-workbench__quick-help">선택한 액티비티가 적중하거나 적용될 때 줄 상태 효과를 만듭니다.</p>
             <div class="ncm-workbench__grid-2">
               <label>효과 이름<input type="text" name="quickStatusName" placeholder="비우면 상태 이름 사용"></label>
-              <label>상태<select name="quickStatus">{{#each statusOptions}}<option value="{{value}}">{{label}}</option>{{/each}}</select></label>
+              <label>상태<select name="quickStatus">{{#each statusOptions}}<option value="{{value}}" data-status-name="{{name}}">{{label}}</option>{{/each}}</select></label>
               <label>지속 라운드<input type="number" name="quickStatusRounds" min="0" step="1" value="1"></label>
             </div>
             <button type="button" data-action="addQuickStatus"><i class="fa-solid fa-plus"></i> 상태 효과 추가</button>
@@ -928,7 +928,7 @@
           <summary><strong>새 상태 효과 추가</strong></summary>
           <div class="ncm-workbench__inline-form">
             <input type="text" name="onHitName" placeholder="효과 이름 (선택)">
-            <select name="onHitStatus"><option value="">상태 선택</option>{{#each statusOptions}}<option value="{{value}}">{{label}}</option>{{/each}}</select>
+            <select name="onHitStatus"><option value="">상태 선택</option>{{#each statusOptions}}<option value="{{value}}" data-status-name="{{name}}">{{label}}</option>{{/each}}</select>
             <input type="number" name="onHitRounds" min="0" value="1" title="라운드">
             <button type="button" data-action="addOnHitStatus"><i class="fa-solid fa-plus"></i> 상태 효과 추가</button>
           </div>
@@ -966,7 +966,10 @@
           <summary><strong>새 지속 효과 추가</strong></summary>
           <div class="ncm-workbench__passive-form">
             <input type="text" name="passiveName" placeholder="효과 이름">
-            <input type="text" name="passiveKey" placeholder="예: system.attributes.ac.bonus">
+            <div class="ncm-effect-key-control">
+              <input type="text" name="passiveKey" aria-label="효과 키" placeholder="효과 키 선택" readonly>
+              <button type="button" data-action="pickPassiveKey" title="효과 키 검색" aria-label="효과 키 검색"><i class="fa-solid fa-magnifying-glass"></i></button>
+            </div>
             <select name="passiveMode">{{#each effectModes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
             <input type="text" name="passiveValue" placeholder="값">
             <button type="button" data-action="addPassiveEffect"><i class="fa-solid fa-plus"></i> 지속 효과 추가</button>

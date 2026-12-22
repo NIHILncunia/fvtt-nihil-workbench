@@ -36,7 +36,7 @@
       <p class="ncm-effect-workbench__hint">비어 있는 우선순위는 적용 방식의 기본 우선순위를 사용합니다. 값에는 숫자·텍스트·시스템이 지원하는 수식을 입력합니다.</p>
       {{#each changeRows}}
       <div data-effect-change>
-        <label>변경 경로<input type="text" data-change-key value="{{key}}" placeholder="system.attributes.ac.bonus" {{#unless ../canEdit}}disabled{{/unless}}></label>
+        <label>효과 키<span class="ncm-effect-key-control"><input type="text" data-change-key value="{{key}}" placeholder="효과 키 선택" readonly {{#unless ../canEdit}}disabled{{/unless}}><button type="button" data-action="pickChangeKey" title="효과 키 검색" aria-label="효과 키 검색" {{#unless ../canEdit}}disabled{{/unless}}><i class="fa-solid fa-magnifying-glass"></i></button></span></label>
         <label>적용 방식<select data-change-type {{#unless ../canEdit}}disabled{{/unless}}>{{#each types}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         <label>우선순위<input type="number" step="any" data-change-priority value="{{priority}}" placeholder="자동" {{#unless ../canEdit}}disabled{{/unless}}></label>
         <button type="button" data-action="removeChange" data-change-index="{{index}}" {{#unless ../canEdit}}disabled{{/unless}}>행 제거</button>

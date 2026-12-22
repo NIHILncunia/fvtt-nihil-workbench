@@ -1,5 +1,6 @@
 import { validateContainerMove } from './container-adapter.mjs';
 import { changeTypeOf, effectChangesOf, normalizeEffectChange } from '../shared/effect-change-types.mjs';
+import { effectChangeForWrite, effectSourceWithChanges, usesStructuredEffectDuration } from '../shared/compat.mjs';
 
 const MODULE_ID = 'nihil-compendium-module';
 
@@ -196,34 +197,32 @@ export function detachEffectRef(references = [], effectId) {
 }
 
 export function buildOnHitStatusEffectData({ name, statusId, rounds }) {
-  return {
+  const duration = Math.max(0, Number(rounds ?? 0));
+  return effectSourceWithChanges({
     name: String(name ?? statusId ?? 'On-Hit Effect'),
     transfer: false,
     disabled: false,
     statuses: statusId ? [String(statusId)] : [],
-    system: { changes: [] },
-    duration: { value: Math.max(0, Number(rounds ?? 0)), units: 'rounds' },
+    duration: usesStructuredEffectDuration() ? { value: duration, units: 'rounds' } : { rounds: duration },
     flags: { [MODULE_ID]: { workbench: { role: 'onHit' } } },
-  };
+  }, []);
 }
 
 export function buildPassiveEffectData({ name, key, type, mode, value }) {
-  return {
+  const change = effectChangeForWrite({
+    key: String(key ?? ''),
+    type: changeTypeOf({ type, mode }),
+    value: String(value ?? ''),
+    phase: 'initial',
+    priority: null,
+  });
+  return effectSourceWithChanges({
     name: String(name ?? 'Passive Effect'),
     transfer: true,
     disabled: false,
     statuses: [],
-    system: {
-      changes: [{
-        key: String(key ?? ''),
-        type: changeTypeOf({ type, mode }),
-        value: String(value ?? ''),
-        phase: 'initial',
-        priority: null,
-      }],
-    },
     flags: { [MODULE_ID]: { workbench: { role: 'passive' } } },
-  };
+  }, [change]);
 }
 
 export function readItemWorkbenchModel(item, activityId = null) {

@@ -1,4 +1,5 @@
 import { effectChangeForWrite, newEffectChange } from '../shared/compat.mjs';
+import { pickEffectKey, applyEffectKeySelection } from './effect-key-picker.mjs';
 import {
   buildDocumentPatch,
   editableDocumentRoots,
@@ -43,6 +44,7 @@ export function getDocumentWorkbenchClass() {
       position: { width: 900, height: 760 },
       actions: {
         addChange: DocumentWorkbench._addChange,
+        pickChangeKey: DocumentWorkbench._pickChangeKey,
         removeChange: DocumentWorkbench._removeChange,
         clearColor: DocumentWorkbench._clearColor,
       },
@@ -163,6 +165,18 @@ export function getDocumentWorkbenchClass() {
       event.preventDefault();
       event.stopPropagation();
       void this.close();
+    }
+
+    static async _pickChangeKey(event, target) {
+      event.preventDefault();
+      if (!this.config.canEdit()) return;
+      const row = target.closest('[data-effect-change]');
+      const input = row?.querySelector('[data-change-key]');
+      if (!input) return;
+      const selected = await pickEffectKey(input.value, { enchantment: this.config.enchantment });
+      if (selected && this.element?.contains(row) && this.config.canEdit()) {
+        applyEffectKeySelection(input, row.querySelector('[data-change-type]'), selected);
+      }
     }
 
     capture() {
