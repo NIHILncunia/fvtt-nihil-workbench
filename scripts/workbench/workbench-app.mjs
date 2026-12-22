@@ -51,6 +51,9 @@ import {
 } from './activity-adapter.mjs';
 import { CORE_ACTIVITY_TYPES, activityFieldEditsFromForm, readActivityCommonFields, readActivitySpecificFields } from './activity-field-adapter.mjs';
 import { buildActivityTabs } from './activity-tabs.mjs';
+import { defaultItemEditorTab, itemEditorTabLabel, itemEditorTabs, showItemEditorTab } from './item-editor-tabs.mjs';
+import { buildClassGrowthUpdate, classRevisionUpdate, renderClassGrowthTab } from './class-growth-editor.mjs';
+import { growthItemEditSnapshot, growthManualEditUpdate, rememberGrowthManualEdit } from './growth-manual-edits.mjs';
 import {
   containerItems,
   containerDestinationOptions,
@@ -551,6 +554,10 @@ function getWorkbenchClass() {
         removeActivityMapping: NihilItemWorkbench._changeActivityEntryAction,
         toggleActivityObject: NihilItemWorkbench._changeActivityEntryAction,
         selectActivityTab: NihilItemWorkbench._selectActivityTabAction,
+        selectItemTab: NihilItemWorkbench._selectItemTabAction,
+        importCommonEffect: NihilItemWorkbench._importCommonEffectAction,
+        returnToGrowth: NihilItemWorkbench._returnToGrowthAction,
+        unlockItemPack: NihilItemWorkbench._unlockItemPackAction,
         removeRecovery: NihilItemWorkbench._removeRecoveryAction,
         attachEffect: NihilItemWorkbench._attachEffectAction,
         detachEffect: NihilItemWorkbench._detachEffectAction,
@@ -613,6 +620,9 @@ function getWorkbenchClass() {
     selectedActivityId = null;
     activityEditorOpen = false;
     selectedActivityTab = 'identity';
+    activeItemTab = 'basic';
+    classGrowthLevel = null;
+    classGrowthChangedOnly = true;
     selectedAdvancementId = null;
     extraDamageDraft = null;
     usesRecoveryDraft = null;
@@ -721,12 +731,14 @@ function getWorkbenchClass() {
       if (nextItemId !== this.selectedItemId) {
         this.sectionOpenState.clear();
         this.sectionGuideOpenState.clear();
+        this.activeItemTab = defaultItemEditorTab(item);
+        this.classGrowthLevel = null;
       }
       this.documentContext = item?.pack && !item.parent ? createPackItemContext(item) : null;
       this.selectedItemId = nextItemId;
       this.currentFolderId = item?.folder?.id ?? null;
       this.selectedActivityId = null;
-      this.activityEditorOpen = false;
+      this.activityEditorOpen = true;
       this.selectedActivityTab = 'identity';
       this.selectedAdvancementId = null;
       this.extraDamageDraft = null;
@@ -742,12 +754,14 @@ function getWorkbenchClass() {
       if (item.id !== this.selectedItemId) {
         this.sectionOpenState.clear();
         this.sectionGuideOpenState.clear();
+        this.activeItemTab = defaultItemEditorTab(item);
+        this.classGrowthLevel = null;
       }
       this.documentContext = context;
       this.selectedItemId = item.id;
       this.currentFolderId = null;
       this.selectedActivityId = null;
-      this.activityEditorOpen = false;
+      this.activityEditorOpen = true;
       this.selectedActivityTab = 'identity';
       this.selectedAdvancementId = null;
       this.extraDamageDraft = null;
@@ -1079,7 +1093,11 @@ function getWorkbenchClass() {
         selected: model ? {
           ...model,
           isEmbeddedItem,
-          typeLabel: itemTypeLabel(model.type),
+          hasGrowthReturn: Boolean(this.growthReturn && this.growthReturn.itemId !== this.selectedItemId),
+          isClassEditor: ['class', 'subclass'].includes(model.type),
+          editorTab: this.activeItemTab,
+          editorTabs: itemEditorTabs(item).map(id => ({ id, label: itemEditorTabLabel(id), active: id === this.activeItemTab })),
+          typeLabel: model.type === 'feat' && item.system?.type?.value === 'monster' ? '몬스터 피쳐' : itemTypeLabel(model.type),
           quickPurposeOptions: ACTIVITY_PURPOSES,
           quickDamageTypes: damageTypes,
           quickHealingTypes,
@@ -1295,6 +1313,129 @@ function getWorkbenchClass() {
         row.querySelector('[data-recovery-type]')?.addEventListener('change', () => updateRecoveryVisibility(row));
       }
       bindWorkbenchLayout(this);
+      showItemEditorTab(this);
+      renderClassGrowthTab(this).catch(error => globalThis.ui?.notifications?.error?.(error.message));
+    }
+
+    static async _selectItemTabAction(event, target) {
+      event.preventDefault();
+      showItemEditorTab(this, target.dataset.itemTab);
+      await renderClassGrowthTab(this);
+    }
+
+    static async _unlockItemPackAction(event) {
+      event.preventDefault();
+      const packId = this.packId ?? rootDocument(this.selectedItem)?.pack;
+      if (!packId) return;
+      try {
+        const pack = requireModulePack(packId, 'Item', { write: true, allowLocked: true });
+        await pack.configure({ locked: false });
+        await this.render({ force: true });
+      } catch (error) { ui.notifications.error(error.message); }
+    }
+
+    async openGrowthReference(uuid) {
+      if (!await this.guardItemTransition()) return;
+      const document = await globalThis.fromUuid?.(uuid);
+      if (!document || document.documentName !== 'Item') return ui.notifications.warn('연결된 아이템을 찾을 수 없습니다.');
+      try {
+        const origin = { app: this, itemId: this.selectedItemId, level: this.classGrowthLevel };
+        if (document.pack && document.pack !== this.packId) {
+          const child = await openPackItemWorkbench(document.pack, document.id);
+          if (child?.selectedItemId === document.id) {
+            child.growthReturn = origin;
+            await child.render({ force: true });
+          }
+        } else if (!document.pack && this.packId) {
+          const child = openWorkbench(document.id);
+          child.growthReturn = origin;
+          await child.render({ force: true });
+        } else if (document.actor) {
+          openEmbeddedItemWorkbench(document.actor, document);
+        } else {
+          this.growthReturn = origin;
+          this.selectItem(document.id);
+          showWorkbenchForm(this);
+          await this.render({ force: true });
+          this.bringToFront?.();
+        }
+      } catch (error) {
+        ui.notifications.error(error.message);
+      }
+    }
+
+    static async _returnToGrowthAction(event) {
+      event.preventDefault();
+      const origin = this.growthReturn;
+      if (!origin || !await this.guardItemTransition()) return;
+      this.growthReturn = null;
+      const app = origin.app;
+      if (app !== this && !await app.guardItemTransition()) return;
+      app.selectItem(origin.itemId);
+      app.classGrowthLevel = origin.level;
+      app.activeItemTab = 'flow';
+      showWorkbenchForm(app, { force: true });
+      await app.render({ force: true });
+      app.bringToFront?.();
+    }
+
+    static async _importCommonEffectAction(event) {
+      event.preventDefault();
+      const item = this.selectedItem;
+      if (!item || !await this.guardItemTransition()) return;
+      try {
+        requireWritableItem(item, this.canManageItems());
+        const growthBefore = growthItemEditSnapshot(item);
+        const pack = game.packs.get('ncoc-rule-data.base-effects');
+        if (!pack) throw new Error('NCOC 공용 효과 컴펜디움을 찾을 수 없습니다.');
+        const index = await pack.getIndex({ fields: ['effects'] });
+        const indexed = Array.from(index.values());
+        const withEffects = indexed.filter(entry => entry.effects?.length);
+        const docs = (withEffects.length ? withEffects : indexed).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+        const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+        const choose = async (title, entries, label) => (await globalThis.foundry.applications.api.DialogV2.wait({
+          window: { title },
+          content: `<label>효과 이름 검색<input type="search" data-common-effect-search placeholder="효과 이름"></label><label>${label}<select name="source">${entries.map(entry => `<option value="${escape(entry.id)}">${escape(entry.name)}</option>`).join('')}</select></label>`,
+          buttons: [
+            { action: 'import', label: '가져오기', callback: (_event, button) => ({ value: button.form.elements.source.value }), default: true },
+            { action: 'cancel', label: '취소', callback: () => ({ value: null }) },
+          ],
+          render: (_event, dialog) => {
+            const search = dialog.element.querySelector('[data-common-effect-search]');
+            const select = dialog.element.querySelector('[name="source"]');
+            search?.addEventListener('input', () => {
+              const query = search.value.trim().toLowerCase();
+              select.replaceChildren();
+              for (const entry of entries.filter(entry => entry.name.toLowerCase().includes(query))) {
+                const option = document.createElement('option');
+                option.value = entry.id;
+                option.textContent = entry.name;
+                select.append(option);
+              }
+            });
+          },
+          rejectClose: false,
+        }))?.value;
+        const id = await choose('공용 효과 가져오기', docs.map(doc => ({ id: doc._id, name: doc.name })), '효과 원본');
+        if (!id) return;
+        const sourceItem = await pack.getDocument(id);
+        const effects = Array.from(sourceItem.effects.values());
+        if (!effects.length) throw new Error('선택한 원본에 활성 효과가 없습니다.');
+        const effectId = effects.length === 1 ? effects[0].id
+          : await choose('활성 효과 선택', effects.map(effect => ({ id: effect.id, name: effect.name })), '가져올 활성 효과');
+        if (!effectId) return;
+        const source = sourceItem.effects.get(effectId).toObject();
+        delete source._id;
+        delete source._stats;
+        delete source.origin;
+        const activity = getItemActivity(item, this.selectedActivityId);
+        if (activity) source.transfer = false;
+        const [created] = requireWriteResult(await item.createEmbeddedDocuments('ActiveEffect', [source]), '공용 효과 가져오기');
+        if (activity) await setActivityEffectAttached(activity, created.id, true);
+        await rememberGrowthManualEdit(item, growthBefore);
+        await this.render({ force: true });
+        ui.notifications.info(`${created.name} 효과를 가져왔습니다.`);
+      } catch (error) { ui.notifications.error(error.message); }
     }
 
     static async _selectItemAction(event, target) {
@@ -1413,6 +1554,7 @@ function getWorkbenchClass() {
       event.preventDefault();
       if (this.savingForm || this.isSavingActivityWorkspace) return;
       const item = this.selectedItem;
+      const growthBefore = growthItemEditSnapshot(item);
       this.captureInputs();
       try { requireWritableItem(item, this.canManageItems()); }
       catch (error) { globalThis.ui?.notifications?.error?.(error.message); return; }
@@ -1454,6 +1596,7 @@ function getWorkbenchClass() {
           };
           if (Object.keys(update).length) requireWriteResult(await selectedActivity.update(update), '액티비티 저장');
         }
+        await rememberGrowthManualEdit(item, growthBefore);
       } catch (error) {
         ui.notifications.error(error.message);
         return;
@@ -1542,7 +1685,9 @@ function getWorkbenchClass() {
       const type = formValue(this.form, 'newActivityType', '');
       if (!type) return ui.notifications.warn('액티비티 유형을 선택하십시오.');
       const name = formValue(this.form, 'newActivityName', '').trim();
+      const growthBefore = growthItemEditSnapshot(item);
       const created = await createActivity(item, type, name ? { name } : {});
+      await rememberGrowthManualEdit(item, growthBefore);
       if (created?.id) this.selectedActivityId = created.id;
       this.extraDamageDraft = null;
       this.activityWorkspaceMode = 'edit';
@@ -1578,8 +1723,10 @@ function getWorkbenchClass() {
         onSave: formValue(this.form, 'quickSaveOnSave', 'half'),
       };
       try {
+        const growthBefore = growthItemEditSnapshot(item);
         const plan = buildQuickActivityData(purpose, values);
         const created = await createActivity(item, plan.type, plan.data);
+        await rememberGrowthManualEdit(item, growthBefore);
         if (created?.id) this.selectedActivityId = created.id;
         this.extraDamageDraft = null;
         this.activityWorkspaceMode = 'edit';
@@ -1599,10 +1746,12 @@ function getWorkbenchClass() {
       if (!activity) return ui.notifications.warn('먼저 피해를 추가할 액티비티를 선택하십시오.');
       const scrollTop = this.element?.querySelector?.('.ncm-workbench__scroll')?.scrollTop ?? 0;
       try {
+        const growthBefore = growthItemEditSnapshot(this.selectedItem);
         await appendQuickDamage(activity, {
           formula: formValue(this.form, 'quickDamageFormula', ''),
           damageType: formValue(this.form, 'quickDamageType', ''),
         });
+        await rememberGrowthManualEdit(this.selectedItem, growthBefore);
         this.extraDamageDraft = null;
         this.activityWorkspaceDraft = null;
         await this.render({ force: true });
@@ -1624,11 +1773,13 @@ function getWorkbenchClass() {
       const select = this.form?.elements?.namedItem?.('quickStatus');
       const statusName = select?.selectedOptions?.[0]?.textContent?.trim() || statusId;
       const scrollTop = this.element?.querySelector?.('.ncm-workbench__scroll')?.scrollTop ?? 0;
+      const growthBefore = growthItemEditSnapshot(item);
       await createOnHitStatusEffect(item, activity, {
         name: formValue(this.form, 'quickStatusName', '') || statusName,
         statusId,
         rounds: numericFormValue(this.form, 'quickStatusRounds', 1),
       });
+      await rememberGrowthManualEdit(item, growthBefore);
       await this.render({ force: true });
       const scroll = this.element?.querySelector?.('.ncm-workbench__scroll');
       if (scroll) scroll.scrollTop = scrollTop;
@@ -1641,7 +1792,9 @@ function getWorkbenchClass() {
       if (!item || !this.selectedActivityId) return;
       const name = formValue(this.form, 'activityName', '').trim();
       if (!name) return ui.notifications.warn('액티비티 이름을 입력하십시오.');
+      const growthBefore = growthItemEditSnapshot(item);
       await renameActivity(item, this.selectedActivityId, name);
+      await rememberGrowthManualEdit(item, growthBefore);
       await this.render({ force: true });
     }
 
@@ -1649,7 +1802,9 @@ function getWorkbenchClass() {
       event.preventDefault();
       const item = this.selectedItem;
       if (!item || !this.selectedActivityId) return;
+      const growthBefore = growthItemEditSnapshot(item);
       const created = await duplicateActivity(item, this.selectedActivityId);
+      await rememberGrowthManualEdit(item, growthBefore);
       if (created?.id) this.selectedActivityId = created.id;
       this.extraDamageDraft = null;
       this.activityWorkspaceMode = 'edit';
@@ -1674,7 +1829,9 @@ function getWorkbenchClass() {
       if (!confirmed) return;
       const ids = values(item.system?.activities).map((activity) => activity.id);
       const index = ids.indexOf(selectedId);
+      const growthBefore = growthItemEditSnapshot(item);
       await deleteActivity(item, selectedId);
+      await rememberGrowthManualEdit(item, growthBefore);
       const remaining = values(item.system?.activities);
       this.selectedActivityId = remaining[Math.min(index, remaining.length - 1)]?.id ?? null;
       this.extraDamageDraft = null;
@@ -1689,7 +1846,9 @@ function getWorkbenchClass() {
       const activityId = target.dataset.activityId || this.selectedActivityId;
       const direction = Number(target.dataset.direction || 0);
       if (!item || !activityId || !direction) return;
+      const growthBefore = growthItemEditSnapshot(item);
       await moveActivity(item, activityId, direction);
+      await rememberGrowthManualEdit(item, growthBefore);
       this.selectedActivityId = activityId;
       this.activityWorkspaceMode = 'edit';
       this.activityWorkspaceDraft = null;
@@ -1720,6 +1879,8 @@ function getWorkbenchClass() {
           title ? { title } : {},
         );
         this.selectedAdvancementId = created?.id ?? created?._id ?? null;
+        const revision = classRevisionUpdate(item);
+        if (Object.keys(revision).length) requireWriteResult(await item.update(revision), '성장 일정 갱신');
       } finally { this.savingForm = false; }
       await this.render({ force: true });
     }
@@ -1735,6 +1896,8 @@ function getWorkbenchClass() {
           this.selectedAdvancementId,
         );
         this.selectedAdvancementId = copy?.id ?? copy?._id ?? null;
+        const revision = classRevisionUpdate(item);
+        if (Object.keys(revision).length) requireWriteResult(await item.update(revision), '성장 일정 갱신');
       } finally { this.savingForm = false; }
       await this.render({ force: true });
     }
@@ -1755,6 +1918,8 @@ function getWorkbenchClass() {
           this.selectedAdvancementId,
         );
         this.selectedAdvancementId = null;
+        const revision = classRevisionUpdate(item);
+        if (Object.keys(revision).length) requireWriteResult(await item.update(revision), '성장 일정 갱신');
       } finally { this.savingForm = false; }
       await this.render({ force: true });
     }
@@ -1775,7 +1940,11 @@ function getWorkbenchClass() {
             advancement.id,
             patch
           ),
-          afterSave: () => this.render({ force: true }),
+          afterSave: async () => {
+            const revision = classRevisionUpdate(item);
+            if (Object.keys(revision).length) await item.update(revision);
+            return this.render({ force: true });
+          },
         },
       );
     }
@@ -1788,9 +1957,14 @@ function getWorkbenchClass() {
         item,
         this.selectedActivityId
       );
+      let growthBefore = growthItemEditSnapshot(item);
       if (activity) editDocument(
         activity,
-        { roots: Object.keys(activity.toObject()), afterSave: () => this.render({ force: true }) },
+        { roots: Object.keys(activity.toObject()), afterSave: async () => {
+          await rememberGrowthManualEdit(item, growthBefore);
+          growthBefore = growthItemEditSnapshot(item);
+          return this.render({ force: true });
+        } },
       );
     }
 
@@ -1816,9 +1990,21 @@ function getWorkbenchClass() {
       event.preventDefault();
       const item = this.selectedItem;
       if (!this.canManageItems() || !item || item.isOwner === false || !await this.guardItemTransition()) return;
+      let growthBefore = growthItemEditSnapshot(item);
+      let classBefore = JSON.stringify(item.toObject().system?.advancement);
       editDocument(
         item,
-        { afterSave: () => this.render({ force: true }) },
+        { afterSave: async () => {
+          await rememberGrowthManualEdit(item, growthBefore);
+          growthBefore = growthItemEditSnapshot(item);
+          const current = JSON.stringify(item.toObject().system?.advancement);
+          if (classBefore !== current) {
+            const revision = classRevisionUpdate(item);
+            if (Object.keys(revision).length) await item.update(revision);
+            classBefore = current;
+          }
+          return this.render({ force: true });
+        } },
       );
     }
 
@@ -1986,7 +2172,11 @@ function getWorkbenchClass() {
       const item = this.selectedItem;
       const activity = getItemActivity(item, this.selectedActivityId);
       if (!activity) return ui.notifications.warn('먼저 액티비티를 선택하십시오.');
-      try { await setActivityEffectAttached(activity, target.dataset.effectId, true); }
+      const growthBefore = growthItemEditSnapshot(item);
+      try {
+        await setActivityEffectAttached(activity, target.dataset.effectId, true);
+        await rememberGrowthManualEdit(item, growthBefore);
+      }
       catch (error) { ui.notifications.error(error.message); }
       await this.render({ force: true });
     }
@@ -1996,7 +2186,11 @@ function getWorkbenchClass() {
       const item = this.selectedItem;
       const activity = getItemActivity(item, this.selectedActivityId);
       if (!activity) return;
-      try { await setActivityEffectAttached(activity, target.dataset.effectId, false); }
+      const growthBefore = growthItemEditSnapshot(item);
+      try {
+        await setActivityEffectAttached(activity, target.dataset.effectId, false);
+        await rememberGrowthManualEdit(item, growthBefore);
+      }
       catch (error) { ui.notifications.error(error.message); }
       await this.render({ force: true });
     }
@@ -2022,11 +2216,13 @@ function getWorkbenchClass() {
       if (!statusId) return ui.notifications.warn('상태를 선택하십시오.');
       const select = this.form?.elements?.namedItem?.('onHitStatus');
       const statusName = select?.selectedOptions?.[0]?.textContent?.trim() || statusId;
+      const growthBefore = growthItemEditSnapshot(item);
       await createOnHitStatusEffect(item, activity, {
         name: formValue(this.form, 'onHitName', '') || statusName,
         statusId,
         rounds: numericFormValue(this.form, 'onHitRounds', 1),
       });
+      await rememberGrowthManualEdit(item, growthBefore);
       ui.notifications.info(`${statusName} 명중 시 효과를 추가했습니다.`);
       await this.render({ force: true });
     }
@@ -2037,12 +2233,14 @@ function getWorkbenchClass() {
       if (!item) return;
       const key = formValue(this.form, 'passiveKey', '').trim();
       if (!key) return ui.notifications.warn('활성 효과 변경 경로를 입력하십시오.');
+      const growthBefore = growthItemEditSnapshot(item);
       await createPassiveEffect(item, {
         name: formValue(this.form, 'passiveName', '').trim() || '워크벤치 지속 효과',
         key,
         type: formValue(this.form, 'passiveMode', 'add'),
         value: formValue(this.form, 'passiveValue', ''),
       });
+      await rememberGrowthManualEdit(item, growthBefore);
       ui.notifications.info('지속 효과를 추가했습니다.');
       await this.render({ force: true });
     }
@@ -2176,9 +2374,14 @@ function getWorkbenchClass() {
       if (!this.canManageItems() || item?.isOwner === false) return;
       const effect = item?.effects?.get(target.dataset.effectId);
       if (effect) {
+        let growthBefore = growthItemEditSnapshot(item);
         const child = editEffect(
           effect,
-          { canEdit: () => this.canManageItems(), afterSave: () => this.render({ force: true }) },
+          { canEdit: () => this.canManageItems(), afterSave: async () => {
+            await rememberGrowthManualEdit(item, growthBefore);
+            growthBefore = growthItemEditSnapshot(item);
+            return this.render({ force: true });
+          } },
         );
         restoreWorkbenchOnClose(
           this,
@@ -2196,7 +2399,9 @@ function getWorkbenchClass() {
       const item = this.selectedItem;
       const effect = item?.effects?.get(target.dataset.effectId);
       if (!this.canManageItems() || item?.isOwner === false || !effect) return;
+      const growthBefore = growthItemEditSnapshot(item);
       await effect.update({ disabled: !effect.disabled });
+      await rememberGrowthManualEdit(item, growthBefore);
       await this.render({ force: true });
     }
 
@@ -2208,6 +2413,7 @@ function getWorkbenchClass() {
       const item = this.selectedItem;
       const effect = item?.effects?.get(target.dataset.effectId);
       if (!this.canManageItems() || item?.isOwner === false || !effect) return;
+      const growthBefore = growthItemEditSnapshot(item);
       const source = effect.toObject();
       delete source._id;
       delete source._stats;
@@ -2215,6 +2421,7 @@ function getWorkbenchClass() {
         'ActiveEffect',
         [{ ...source, name: `${effect.name} (복제)` }]
       );
+      await rememberGrowthManualEdit(item, growthBefore);
       await this.render({ force: true });
     }
 
@@ -2226,7 +2433,11 @@ function getWorkbenchClass() {
       const item = this.selectedItem;
       if (!this.canManageItems() || item?.isOwner === false || !item?.effects?.get(target.dataset.effectId)) return;
       if (!await globalThis.foundry.applications.api.DialogV2.confirm({ window: { title: '효과 삭제' }, content: '<p>효과와 액티비티 연결을 삭제하시겠습니까?</p>' })) return;
-      try { await deleteOnHitEffect(item, target.dataset.effectId); }
+      const growthBefore = growthItemEditSnapshot(item);
+      try {
+        await deleteOnHitEffect(item, target.dataset.effectId);
+        await rememberGrowthManualEdit(item, growthBefore);
+      }
       catch (error) { ui.notifications.error(error.message); }
       await this.render({ force: true });
     }
@@ -2235,13 +2446,20 @@ function getWorkbenchClass() {
       event.preventDefault();
       const item = this.selectedItem;
       if (!this.canManageItems() || !item || item.isOwner === false) return;
+      let growthBefore = growthItemEditSnapshot(item);
       const [effect] = await item.createEmbeddedDocuments(
         'ActiveEffect',
         [{ name: '새 아이템 효과', img: 'icons/svg/aura.svg', transfer: true, system: { changes: [] } }]
       );
+      await rememberGrowthManualEdit(item, growthBefore);
+      growthBefore = growthItemEditSnapshot(item);
       if (effect) editEffect(
         effect,
-        { canEdit: () => this.canManageItems(), afterSave: () => this.render({ force: true }) }
+        { canEdit: () => this.canManageItems(), afterSave: async () => {
+          await rememberGrowthManualEdit(item, growthBefore);
+          growthBefore = growthItemEditSnapshot(item);
+          return this.render({ force: true });
+        } }
       );
       await this.render({ force: true });
     }
@@ -2304,6 +2522,7 @@ function getWorkbenchClass() {
       this.submissionSucceeded = false;
       const item = this.selectedItem;
       if (!item) return;
+      const growthBefore = growthItemEditSnapshot(item);
 
       // Validate the complete type edit before any basic-field writes.
       syncComplexInputs(form);
@@ -2327,6 +2546,14 @@ function getWorkbenchClass() {
         advancement,
         advancementDraft,
       ).map((field) => ({ ...field, value: advancementDraft[field.path] ?? field.value })));
+      const growthText = formValue(form, 'classGrowthDraft', '');
+      const growthDraft = growthText ? JSON.parse(growthText) : null;
+      if (growthDraft && advancement && Object.keys(advancementUpdate).length) {
+        const entry = growthDraft.advancements.find(value => value._id === this.selectedAdvancementId);
+        if (!entry) throw new Error('선택된 성장 항목이 성장표에서 삭제되었습니다. 성장 상세 입력을 확인하십시오.');
+        foundry.utils.mergeObject(entry, foundry.utils.expandObject(advancementUpdate), { performDeletions: true });
+      }
+      const growthUpdate = growthDraft ? buildClassGrowthUpdate(item, growthDraft) : {};
       const activity = getItemActivity(
         item,
         this.selectedActivityId,
@@ -2478,6 +2705,7 @@ function getWorkbenchClass() {
       const itemPanel = createItemWorkbenchPanel({
         context: this.documentContext ?? createWorldItemContext(item),
       });
+      Object.assign(typeUpdate, growthUpdate);
       const itemUpdate = { ...itemPanel.buildBasicUpdate(basicChanges), ...typeUpdate };
       const saveStep = async (
         label,
@@ -2520,7 +2748,7 @@ function getWorkbenchClass() {
         Object.keys(activityUpdate).map(path => `system.activities.${activity.id}.${path}`),
         () => activity.update(activityUpdate),
       );
-      if (advancement && Object.keys(advancementUpdate).length) await saveStep(
+      if (!growthDraft && advancement && Object.keys(advancementUpdate).length) await saveStep(
         '성장',
         [{ advancementId: this.selectedAdvancementId }],
         () => item.updateAdvancement(
@@ -2528,9 +2756,20 @@ function getWorkbenchClass() {
           advancementUpdate,
         ),
       );
+      if (!growthDraft && advancement && Object.keys(advancementUpdate).length) {
+        const revisionUpdate = classRevisionUpdate(item);
+        if (Object.keys(revisionUpdate).length) await saveStep('성장 일정 갱신', Object.keys(revisionUpdate), () => item.update(revisionUpdate));
+      }
+      const growthEdits = growthManualEditUpdate(item, growthBefore);
+      if (Object.keys(growthEdits).length) await saveStep(
+        '성장 편집 보존',
+        Object.keys(growthEdits),
+        () => item.update(growthEdits),
+      );
 
       this.extraDamageDraft = null;
       this.usesRecoveryDraft = null;
+      if (this.activityWorkspaceMode !== 'create') this.activityWorkspaceDraft = null;
       this.inputDraft.clear();
       this.initialInputs.clear();
       this.draftSource = null;

@@ -440,17 +440,27 @@
     <header class="ncm-workbench__item-header">
       <img src="{{selected.img}}" alt="" class="ncm-workbench__item-icon">
       <div class="ncm-workbench__heading-text">
-        <div class="ncm-workbench__eyebrow">아이템 편집기 · {{selected.typeLabel}}</div>
+        <div class="ncm-workbench__eyebrow">{{#if selected.isClassEditor}}클래스 편집기{{else}}아이템 편집기{{/if}} · {{selected.typeLabel}}</div>
         <h2>{{selected.name}}</h2>
       </div>
       <div class="ncm-workbench__header-actions">
+        {{#if packTarget.locked}}<button type="button" data-action="unlockItemPack"><i class="fa-solid fa-lock-open"></i> 편집 잠금 해제</button>{{/if}}
+        {{#if selected.hasGrowthReturn}}<button type="button" data-action="returnToGrowth"><i class="fa-solid fa-chevron-left"></i> 성장표로 돌아가기</button>{{/if}}
         {{#if isEmbeddedItem}}<button type="button" data-action="returnToActor"><i class="fa-solid fa-user"></i> 액터로 돌아가기</button>{{/if}}
         <button type="button" data-action="expandAllSections" title="전체 펼치기"><i class="fa-solid fa-angles-down"></i> 전체 펼치기</button>
         <button type="button" data-action="collapseAllSections" title="전체 접기"><i class="fa-solid fa-angles-up"></i> 전체 접기</button>
       </div>
     </header>
 
-    <div class="ncm-workbench__scroll" data-workbench-scroll="form">
+    <nav class="ncm-workbench__actor-tabs ncm-workbench__item-tabs" role="tablist" aria-label="아이템 편집">
+      {{#each selected.editorTabs}}<button type="button" role="tab" data-action="selectItemTab" data-item-tab="{{id}}" aria-selected="{{active}}" {{#if active}}class="is-active"{{/if}}>{{label}}</button>{{/each}}
+    </nav>
+    <div class="ncm-workbench__scroll" data-workbench-scroll="form" data-item-tab-area="{{selected.editorTab}}">
+      <div class="ncm-item-quick" data-item-quick data-item-tab-panel="basic" hidden></div>
+      <div data-class-growth data-item-tab-panel="flow" hidden></div>
+      <div data-class-links data-item-tab-panel="links" hidden></div>
+      <div data-class-stats data-item-tab-panel="stats" hidden></div>
+      <input type="hidden" name="classGrowthDraft" value="">
       <details class="ncm-workbench__card ncm-workbench__collapsible" data-section-key="basic" open>
         <summary><strong>기본 정보</strong></summary>
 
@@ -932,6 +942,7 @@
 
         <details class="ncm-workbench__subsection ncm-workbench__collapsible" data-section-key="effects.all" open>
           <summary><strong>모든 아이템 효과 관리</strong></summary>
+          <button type="button" data-action="importCommonEffect">공용 효과 가져오기</button>
           <button type="button" data-action="createEffect">빈 효과 추가·편집</button>
           {{#each managedEffects}}
           <div class="ncm-workbench__effect-row"><span>{{name}} <small>{{#if transfer}}전이{{else}}대상{{/if}} · {{#if disabled}}비활성{{else}}활성{{/if}}</small></span>
