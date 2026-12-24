@@ -1,4 +1,7 @@
 const viewStates = new WeakMap();
+const pendingRefreshes = new WeakSet();
+const REFRESH_DELAY = 300;
+const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit']);
 const layoutSelector = '[data-workbench-layout]';
 const controlSelector = 'button, input, select, textarea, summary, [tabindex]';
 
@@ -64,6 +67,40 @@ function findFocus(root, description) {
     : null;
 }
 
+function describeSelection(element) {
+  if (typeof element?.selectionStart !== 'number') return null;
+  const { selectionStart, selectionEnd, selectionDirection } = element;
+  return [selectionStart, selectionEnd, selectionDirection ?? 'none'];
+}
+
+function isTyping(app) {
+  const root = app.element;
+  const active = root?.ownerDocument?.activeElement;
+  if (!active || !root.contains(active)) return false;
+  return active.isContentEditable
+    || active.tagName === 'TEXTAREA'
+    || (active.tagName === 'INPUT' && !NON_TEXT_INPUTS.has(active.type));
+}
+
+// 다른 사용자의 문서 변경으로 일어나는 새로고침이다. force를 쓰면 Foundry가 창을 맨 앞으로
+// 올리므로 쓰지 않고, 글자를 입력하는 중이면 입력칸을 벗어난 뒤에 한 번만 그린다.
+export function refreshWorkbenchInBackground(app) {
+  const root = app.element;
+  if (!isTyping(app)) {
+    app.render();
+    return;
+  }
+  if (pendingRefreshes.has(app)) return;
+  pendingRefreshes.add(app);
+  root.addEventListener('focusout', () => {
+    // 입력칸을 벗어나며 누른 단추의 클릭이 먼저 끝나게 한다.
+    setTimeout(() => {
+      pendingRefreshes.delete(app);
+      if (app.rendered) refreshWorkbenchInBackground(app);
+    }, REFRESH_DELAY);
+  }, { once: true });
+}
+
 function saveLayout(app) {
   const root = app.element?.querySelector?.(layoutSelector);
   if (!root) return;
@@ -71,6 +108,7 @@ function saveLayout(app) {
   const active = root.ownerDocument.activeElement;
   state.snapshot = {
     focus: describeFocus(root, active),
+    selection: root.contains(active) ? describeSelection(active) : null,
     menus: Array.from(root.querySelectorAll('[data-workbench-menu][open]'), (menu) => [
       menu.dataset.workbenchMenu,
       menu.querySelector('.ncm-workbench__menu-panel').scrollTop,
@@ -163,6 +201,7 @@ export function bindWorkbenchLayout(app) {
   const restored = state.focusAfterRender
     ? root.querySelector(state.focusAfterRender)
     : findFocus(root, state.restoreLastFocus ? state.lastFocus : snapshot?.focus);
+  const selection = state.focusAfterRender || state.restoreLastFocus ? null : snapshot?.selection;
   state.focusAfterRender = null;
   state.restoreLastFocus = false;
 
@@ -209,6 +248,7 @@ export function bindWorkbenchLayout(app) {
     if (menu && event.target.closest('button[data-action]:not(:disabled)')) closeMenu(menu, true);
   });
   focus(restored);
+  if (restored && selection) restored.setSelectionRange?.(...selection);
 
   root.addEventListener('keydown', (event) => {
     if (event.isComposing) return;

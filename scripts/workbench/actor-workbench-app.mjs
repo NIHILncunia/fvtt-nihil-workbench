@@ -1,5 +1,6 @@
 import {
   bindWorkbenchLayout,
+  refreshWorkbenchInBackground,
   WorkbenchLayoutMixin,
   focusWorkbenchPath,
   focusWorkbenchOnRender,
@@ -1879,7 +1880,7 @@ export function refreshActorWorkbench() {
   if (!actorWorkbenchInstance) return false;
   const Class = getActorWorkbenchClass();
   if (actorWorkbenchInstance.state === Class.RENDER_STATES?.CLOSED) return false;
-  actorWorkbenchInstance.render({ force: true });
+  refreshWorkbenchInBackground(actorWorkbenchInstance);
   return true;
 }
 
@@ -1964,6 +1965,6 @@ export async function openPackActorWorkbench(
 
 export function refreshPackActorWorkbenches() {
   for (const app of packActorWorkbenches.values()) {
-    if (app.rendered) app.render({ force: true });
+    if (app.rendered) refreshWorkbenchInBackground(app);
   }
 }

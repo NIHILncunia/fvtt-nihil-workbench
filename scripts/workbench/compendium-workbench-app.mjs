@@ -1,5 +1,6 @@
 import {
   bindWorkbenchLayout,
+  refreshWorkbenchInBackground,
   WorkbenchLayoutMixin,
 } from './workbench-layout.mjs';
 import { isWorkbenchUser } from '../shared/workbench-access.mjs';
@@ -1105,7 +1106,7 @@ export function openCompendiumWorkbench() {
 }
 
 export function refreshCompendiumWorkbench() {
-  if (workbench?.rendered) workbench.render({ force: true });
+  if (workbench?.rendered) refreshWorkbenchInBackground(workbench);
   refreshPackActorWorkbenches();
   refreshPackItemWorkbenches();
 }

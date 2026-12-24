@@ -1,5 +1,6 @@
 import {
   bindWorkbenchLayout,
+  refreshWorkbenchInBackground,
   WorkbenchLayoutMixin,
   focusWorkbenchPath,
   restoreWorkbenchOnClose,
@@ -2812,7 +2813,7 @@ export function syncUpdatedItem(item) {
     workbenchInstance.currentFolderId = item?.folder?.id ?? null;
   }
   if (!shouldRefreshAfterItemUpdate(workbenchInstance, item)) return true;
-  workbenchInstance.render({ force: true });
+  refreshWorkbenchInBackground(workbenchInstance);
   return true;
 }
 
@@ -2823,7 +2824,7 @@ export function syncDeletedFolder(folderId, parentFolderId = null) {
   if (workbenchInstance.currentFolderId === folderId) {
     workbenchInstance.setCurrentFolder(parentFolderId);
   }
-  workbenchInstance.render({ force: true });
+  refreshWorkbenchInBackground(workbenchInstance);
   return true;
 }
 
@@ -2831,7 +2832,7 @@ export function refreshWorkbench() {
   if (!workbenchInstance) return false;
   const Class = getWorkbenchClass();
   if (workbenchInstance.state === Class.RENDER_STATES?.CLOSED) return false;
-  workbenchInstance.render({ force: true });
+  refreshWorkbenchInBackground(workbenchInstance);
   return true;
 }
 
@@ -2927,6 +2928,6 @@ export async function openPackItemWorkbench(
 
 export function refreshPackItemWorkbenches() {
   for (const app of packItemWorkbenches.values()) {
-    if (app.rendered) app.render({ force: true });
+    if (app.rendered) refreshWorkbenchInBackground(app);
   }
 }
