@@ -1131,6 +1131,72 @@ test(
 );
 
 test(
+  'creature creation keeps the form after a cancelled choice and selects the finished creature',
+  async () => {
+    await withWorkbench(async (workbench) => {
+      const requests = [];
+      const results = [null, { id: 'made', type: 'npc', name: '시험', folder: null }];
+      globalThis.game.modules.set(
+        'ncoc-rule-data',
+        {
+          active: true,
+          api: {
+            creatures: {
+              create: async (options) => {
+                requests.push(options);
+                return results.shift();
+              },
+            },
+          },
+        },
+      );
+      const actions = workbench.constructor.DEFAULT_OPTIONS.actions;
+      const event = { preventDefault() {} };
+      workbench.creationState = null;
+      await actions.newActor.call(
+        workbench,
+        event,
+        { dataset: { actorType: 'npc', creationMethod: 'creature' } },
+      );
+      assert.equal(
+        workbench.creationState.method,
+        'creature',
+      );
+      workbench.form = formControls({
+        actorName: { value: '시험' },
+        creatureClass: { value: 'fighter' },
+        creatureCr: { value: '0.5' },
+        creatureTier: { value: 'elite' },
+      });
+      await actions.saveNewActor.call(
+        workbench,
+        event,
+      );
+      assert.equal(
+        workbench.creationState.creature.classUuid,
+        'fighter',
+      );
+      await actions.saveNewActor.call(
+        workbench,
+        event,
+      );
+      assert.equal(
+        workbench.creationState,
+        null,
+      );
+      assert.equal(
+        workbench.browserStateFor('npc').selectedActorId,
+        'made',
+      );
+      assert.deepEqual(
+        requests.map(({ cr, tier }) => [cr, tier]),
+        [[0.5, 'elite'], [0.5, 'elite']],
+      );
+    });
+  },
+);
+
+test(
   'direct creation follows navigation back to root and rejects missing folders',
   async () => {
     await withWorkbench(async (workbench) => {

@@ -10,6 +10,7 @@
         <button type="button" data-action="newActor" data-actor-type="character"><i class="fa-solid fa-plus"></i> 새 PC</button>
         <button type="button" data-action="newActor" data-actor-type="npc"><i class="fa-solid fa-plus"></i> 새 NPC</button>
 {{else}}<button type="button" data-action="newActor"><i class="fa-solid fa-plus"></i> 새 액터</button>{{/if}}
+{{#if showCreatureCreate}}<button type="button" data-action="newActor" data-actor-type="npc" data-creation-method="creature"><i class="fa-solid fa-dragon" aria-hidden="true"></i> 새 크리처</button>{{/if}}
 {{/inline}}
 {{#*inline "actorCommands"}}
 <button type="button" data-action="duplicateActor"><i class="fa-solid fa-copy" aria-hidden="true"></i> 액터 복제</button><button type="button" data-action="deleteActor"><i class="fa-solid fa-trash" aria-hidden="true"></i> 액터 삭제</button>
@@ -142,7 +143,7 @@
     {{#if creation}}
     <header class="ncm-workbench__item-header">
       <div class="ncm-workbench__heading-text">
-        <div class="ncm-workbench__eyebrow">새 {{browser.activeTypeLabel}} 추가</div>
+        <div class="ncm-workbench__eyebrow">새 {{#if creation.isCreature}}크리처{{else}}{{browser.activeTypeLabel}}{{/if}} 추가</div>
         <h2>{{#if creation.name}}{{creation.name}}{{else}}새 액터{{/if}}</h2>
       </div>
     </header>
@@ -151,6 +152,7 @@
       {{#if creation.isNpc}}{{#unless packTarget}}
       <div class="ncm-actor-workbench__creation-methods">
         <button type="button" data-action="selectNpcCreationMethod" data-creation-method="direct" class="{{#if creation.isDirect}}is-selected{{/if}}">직접 작성</button>
+        {{#if canCreateCreature}}<button type="button" data-action="selectNpcCreationMethod" data-creation-method="creature" class="{{#if creation.isCreature}}is-selected{{/if}}">크리처</button>{{/if}}
         <button type="button" data-action="selectNpcCreationMethod" data-creation-method="sbi" class="{{#if creation.isSbi}}is-selected{{/if}}">SBI 문자열 사용</button>
       </div>
       {{/unless}}{{/if}}
@@ -169,6 +171,20 @@
         <label>이름<input type="text" name="actorName" value="{{creation.name}}" required></label>
         <label>이미지 경로<input type="text" name="actorImg" value="{{creation.img}}"></label>
       </div>
+      {{#if creation.isCreature}}
+      {{#if creation.creature.empty}}
+      <p class="ncm-workbench__error">성장 클래스를 찾지 못했습니다. NCOC Rule Data의 NPC 성장 컴펜디움을 확인하십시오.</p>
+      {{else}}
+      <div class="ncm-workbench__grid-2">
+        <label>대분류<select name="creatureFamily">{{#each creation.creature.families}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <label>클래스<select name="creatureClass">{{#each creation.creature.classes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <label>CR<select name="creatureCr">{{#each creation.creature.stages}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        <label>등급<select name="creatureTier">{{#each creation.creature.tiers}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+      </div>
+      <label class="ncm-workbench__checkbox"><input type="checkbox" name="creatureManual" {{#if creation.creature.manual}}checked{{/if}}> 직접 고르기</label>
+      <p class="ncm-workbench__muted">켜지 않으면 무기·능력·팩션을 추천값으로 채워 바로 만듭니다. 켜면 선택 창에서 하나씩 고르며, 도중에 닫으면 크리처를 만들지 않습니다.</p>
+      {{/if}}
+      {{/if}}
       {{/if}}
     </div>
     {{else}}

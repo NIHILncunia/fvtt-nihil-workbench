@@ -40,11 +40,18 @@ import { lockWorkbenchControls } from './save-state.mjs';
 import { editDocument, editToken } from './document-workbench-app.mjs';
 import { createFolderInWorkbench, itemTypeChoices, openItemLibrary } from './item-library.mjs';
 import { openQuickClone } from './quick-clone-app.mjs';
+import {
+  creatureApi,
+  creatureCreationContext,
+  createWorkbenchCreature,
+  readCreatureControls,
+} from './creature-creation.mjs';
 
 const MODULE_ID = 'nihil-compendium-module';
 const TEMPLATE_PATH = `modules/${MODULE_ID}/templates/workbench/actor-workbench.hbs`;
 const PRIVILEGED_USER_IDS = new Set(['rDepyiOStMqbIYMg', 'rXB1GcSui4mDsgAn']);
 const ACTOR_TYPES = Object.freeze(['character', 'npc']);
+const NPC_CREATION_METHODS = Object.freeze(['direct', 'creature', 'sbi']);
 const BROWSER_TYPES = Object.freeze(['all', ...ACTOR_TYPES]);
 
 let ActorWorkbenchClass = null;
@@ -351,7 +358,7 @@ export class ActorWorkbenchState {
   }
 
   selectNpcCreationMethod(method) {
-    if (this.creationState?.type !== 'npc' || !['direct', 'sbi'].includes(method)) {
+    if (this.creationState?.type !== 'npc' || !NPC_CREATION_METHODS.includes(method)) {
       return this.creationState?.method ?? null;
     }
     this.creationState = { ...this.creationState, method };
@@ -743,7 +750,7 @@ function getActorWorkbenchClass() {
     }
 
     selectNpcCreationMethod(method) {
-      if (this.creationState?.type !== 'npc' || !['direct', 'sbi'].includes(method)) {
+      if (this.creationState?.type !== 'npc' || !NPC_CREATION_METHODS.includes(method)) {
         return this.creationState?.method ?? null;
       }
       this.creationState = { ...this.creationState, method };
@@ -769,6 +776,12 @@ function getActorWorkbenchClass() {
 
     captureActorCreationDraft() {
       if (!this.creationState || !this.form || this.renderedActorId) return;
+      if (this.creationState.method === 'creature') {
+        this.creationState.creature = readCreatureControls(
+          this.form,
+          this.creationState.creature,
+        );
+      }
       const fields = this.creationState.method === 'sbi'
         ? { sbiPayload: 'sbiPayload' }
         : { name: 'actorName', img: 'actorImg' };
@@ -838,6 +851,12 @@ function getActorWorkbenchClass() {
       }
       if (selected?.type === 'npc' && actor.getCRExp) selected.typeSpecific.xp = { value: actor.getCRExp(selected.typeSpecific.cr) };
       const activeFolder = state.folderId ? this.actorFolders?.get?.(state.folderId) : null;
+      const canCreateCreature = !this.packId && Boolean(creatureApi());
+      if (this.creationState?.method === 'creature' && !canCreateCreature) this.creationState.method = 'direct';
+      const creature = this.creationState?.method === 'creature'
+        ? await creatureCreationContext(this.creationState.creature)
+        : null;
+      if (creature && this.creationState) this.creationState.creature = creature.draft;
       return {
         ...base,
         packTarget: this.packId ? { id: this.packId, label: this.actorCollection?.title, locked: this.actorCollection?.locked } : null,
@@ -866,8 +885,12 @@ function getActorWorkbenchClass() {
           ...tab,
           selected: tab.key === this.activeEditorTabFor(selected.type),
         })) : [],
+        canCreateCreature,
+        showCreatureCreate: canCreateCreature && this.activeType !== 'character',
         creation: this.creationState ? {
           ...this.creationState,
+          creature,
+          isCreature: this.creationState.method === 'creature',
           isNpc: this.creationState.type === 'npc',
           isDirect: this.creationState.method === 'direct',
           isSbi: this.creationState.method === 'sbi',
@@ -991,6 +1014,10 @@ function getActorWorkbenchClass() {
       );
       bindWorkbenchLayout(this);
       this.bindActorDragDrop();
+      this.form?.querySelector?.('[name="creatureFamily"]')?.addEventListener(
+        'change',
+        () => this.render({ force: true }),
+      );
       this.renderedActorId = this.creationState ? null : this.selectedActor?.id;
       this.renderedActorDocument = this.creationState ? null : this.selectedActor;
       globalThis.Hooks?.callAll('ncmWorkbenchStateChanged');
@@ -1331,6 +1358,7 @@ function getActorWorkbenchClass() {
         { folderId, selectedActorId: null },
       );
       this.beginActorCreation(type);
+      if (target?.dataset?.creationMethod) this.selectNpcCreationMethod(target.dataset.creationMethod);
       showWorkbenchForm(this);
       await this.render({ force: true });
     }
@@ -1370,7 +1398,12 @@ function getActorWorkbenchClass() {
             folderId: this.actorCreationFolderId(),
           },
         );
-        actor = this.packId
+        if (this.creationState.method === 'creature') {
+          actor = await createWorkbenchCreature(
+            source,
+            this.creationState.creature,
+          );
+        } else actor = this.packId
           ? await createPackDocument(
             this.packId,
             'Actor',
@@ -1387,6 +1420,9 @@ function getActorWorkbenchClass() {
         this.savingActor = false;
       }
       if (actor) {
+        if (this.creationState.method === 'creature') {
+          globalThis.ui?.notifications?.info?.(`${actor.name}을(를) 만들었습니다. 바로 편집할 수 있습니다.`);
+        }
         this.selectActor(actor);
         this.creationState = null;
       }
