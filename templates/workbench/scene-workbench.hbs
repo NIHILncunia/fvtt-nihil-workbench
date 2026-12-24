@@ -1,12 +1,27 @@
+{{#*inline "folderCrumb"}}
+<button type="button" data-action="openSceneFolder" data-folder-id="{{id}}" data-scene-drop-folder="{{id}}" class="ncm-workbench__breadcrumb{{#if current}} is-current{{/if}}" {{#if current}}aria-current="location"{{/if}}>{{name}}</button>
+{{/inline}}
+{{#*inline "folderCommands"}}
+<button type="button" data-action="createSceneFolder"><i class="fa-solid fa-folder-plus" aria-hidden="true"></i> 폴더 생성</button><button type="button" data-action="editSceneFolder" {{#unless currentFolderId}}disabled{{/unless}}><i class="fa-solid fa-folder-open" aria-hidden="true"></i> 폴더 편집</button><button type="button" data-action="deleteSceneFolder" {{#unless currentFolderId}}disabled{{/unless}}><i class="fa-solid fa-folder-minus" aria-hidden="true"></i> 폴더 삭제</button>
+{{/inline}}
 {{#*inline "sceneCommands"}}
-{{#unless isNew}}
-        <button type="button" data-action="viewScene"><i class="fa-solid fa-eye"></i> 씬 보기</button>
-        <button type="button" data-action="deleteScene" class="danger" {{#unless canEdit}}disabled{{/unless}}><i class="fa-solid fa-trash" aria-hidden="true"></i> 씬 삭제</button>
-        {{/unless}}
+<button type="button" data-action="duplicateScene" {{#if isNew}}disabled{{else}}{{#unless canEdit}}disabled{{/unless}}{{/if}}><i class="fa-solid fa-copy" aria-hidden="true"></i> 씬 복제</button><button type="button" data-action="deleteScene" {{#if isNew}}disabled{{else}}{{#unless canEdit}}disabled{{/unless}}{{/if}}><i class="fa-solid fa-trash" aria-hidden="true"></i> 씬 삭제</button><button type="button" data-action="viewScene" {{#if isNew}}disabled{{/if}}><i class="fa-solid fa-eye" aria-hidden="true"></i> 씬 보기</button>
 {{/inline}}
 <div class="ncm-workbench__split ncm-workbench__split--scene" data-workbench-layout data-workbench-pane="list">
   <div class="ncm-workbench__top">
     <div class="ncm-workbench__toolbar">
+      {{#if canEdit}}
+      <div class="ncm-workbench__command-group ncm-workbench__wide">
+        <span>폴더</span>
+        <div class="ncm-workbench__command-buttons">{{> folderCommands}}</div>
+      </div>
+      <details class="ncm-workbench__menu ncm-workbench__compact" data-workbench-menu="folders">
+        <summary>폴더 <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+        <div class="ncm-workbench__menu-panel">
+          {{> folderCommands}}
+        </div>
+      </details>
+      {{/if}}
       <div class="ncm-workbench__command-group">
         <span>항목</span>
         <div class="ncm-workbench__command-buttons"><button type="button" data-action="newScene" {{#unless canEdit}}disabled{{/unless}}><i class="fa-solid fa-plus"></i> 새 씬</button><div class="ncm-workbench__command-buttons ncm-workbench__wide">{{> sceneCommands}}</div></div>
@@ -19,7 +34,42 @@
       </details>{{/unless}}
       <div class="ncm-workbench__primary"><button type="submit" class="ncm-workbench__save" {{#unless canEdit}}disabled{{/unless}}><i class="fa-solid fa-floppy-disk"></i> {{#if isNew}}씬 만들기{{else}}씬 저장{{/if}}</button></div>
     </div>
-    <div class="ncm-workbench__scope"><i class="fa-solid fa-map" aria-hidden="true"></i> 월드 씬</div>
+    <nav class="ncm-workbench__path" aria-label="씬 폴더 경로">
+      <button type="button" class="ncm-workbench__folder-up icon" data-action="goSceneParentFolder" data-scene-drop-folder="{{parentFolderId}}" title="씬을 놓으면 상위 폴더로 이동합니다." aria-label="상위 폴더" {{#unless currentFolderId}}disabled{{/unless}}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+      <div class="ncm-workbench__path-parts">
+        <button type="button" data-action="openSceneFolder" data-folder-id="" data-scene-drop-folder="" title="씬을 놓으면 최상위로 이동합니다." class="ncm-workbench__breadcrumb{{#unless currentFolderId}} is-current{{/unless}}" {{#unless currentFolderId}}aria-current="location"{{/unless}}><i class="fa-solid fa-star" aria-hidden="true"></i> 루트</button>
+        {{#if path.middle.length}}
+        <div class="ncm-workbench__path-segment ncm-workbench__wide"><span aria-hidden="true">/</span>
+          <details class="ncm-workbench__menu ncm-workbench__path-menu" data-workbench-menu="path-wide">
+            <summary>상위 {{path.middle.length}}개 <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+            <div class="ncm-workbench__menu-panel">
+              {{#each path.middle}}
+                {{> folderCrumb}}
+              {{/each}}
+            </div>
+          </details>
+        </div>
+        {{/if}}
+        {{#if path.ancestors.length}}
+        <div class="ncm-workbench__path-segment ncm-workbench__compact"><span aria-hidden="true">/</span>
+          <details class="ncm-workbench__menu ncm-workbench__path-menu" data-workbench-menu="path-narrow">
+            <summary>상위 {{path.ancestors.length}}개 <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+            <div class="ncm-workbench__menu-panel">
+              {{#each path.ancestors}}
+                {{> folderCrumb}}
+              {{/each}}
+            </div>
+          </details>
+        </div>
+        {{/if}}
+        {{#with path.parent}}
+        <div class="ncm-workbench__path-segment ncm-workbench__wide"><span aria-hidden="true">/</span>{{> folderCrumb}}</div>
+        {{/with}}
+        {{#with path.current}}
+        <div class="ncm-workbench__path-segment"><span aria-hidden="true">/</span>{{> folderCrumb}}</div>
+        {{/with}}
+      </div>
+    </nav>
   </div>
   <div class="ncm-workbench__pane-switch" role="group" aria-label="워크벤치 표시 영역">
     <button type="button" data-workbench-show="list" aria-pressed="true"><i class="fa-solid fa-list" aria-hidden="true"></i> 목록</button>
@@ -28,30 +78,36 @@
   <aside class="ncm-scene-workbench__list" data-workbench-panel="list">
     <header class="ncm-workbench__list-heading">
       <div class="ncm-workbench__heading-text">
-        <span class="ncm-workbench__eyebrow">씬 워크벤치</span>
-        <h2>월드 씬</h2>
+        <span class="ncm-workbench__eyebrow">월드 씬</span>
+        <h2>씬 탐색기</h2>
       </div>
+      <span class="ncm-workbench__count">{{scenes.length}}</span>
     </header>
     <div class="ncm-scene-workbench__list-tools">
-      <input type="search" name="sceneSearch" value="{{search}}" placeholder="씬 이름 조회" aria-label="씬 이름 조회" data-workbench-transient>
+      <input type="search" name="sceneSearch" value="{{search}}" placeholder="현재 폴더의 씬·폴더 검색" aria-label="현재 폴더의 씬·폴더 검색" data-workbench-transient>
+      {{#if canEdit}}<p class="ncm-workbench__list-hint">씬을 폴더나 상위·루트 버튼에 끌어 놓으면 이동합니다.</p>{{/if}}
     </div>
-    <div class="ncm-scene-workbench__rows" data-workbench-scroll="list">
+    <div class="ncm-scene-workbench__rows" data-workbench-scroll="list" data-scene-drop-folder="{{currentFolderId}}">
+      {{#each folders}}
+      <button type="button" class="ncm-workbench__folder-row" data-action="openSceneFolder" data-folder-id="{{id}}" data-scene-drop-folder="{{id}}" data-scene-browser-row data-name="{{name}}" title="씬을 놓으면 이 폴더로 이동합니다.">
+        <span class="ncm-workbench__folder-icon"><i class="fa-solid fa-folder" aria-hidden="true"></i></span><span class="name">{{name}}</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+      </button>
+      {{/each}}
       {{#each scenes}}
-      <button type="button" class="ncm-scene-workbench__row {{#if selected}}is-selected{{/if}}" data-action="selectScene" data-scene-id="{{id}}" data-scene-row data-name="{{name}}">
-        <span class="ncm-scene-workbench__row-thumb">{{#if thumb}}<img src="{{thumb}}" alt="" loading="lazy">{{/if}}</span>
+      <button type="button" class="ncm-scene-workbench__row {{#if selected}}is-selected{{/if}}" data-action="selectScene" data-scene-id="{{id}}" data-scene-browser-row data-name="{{name}}" draggable="{{#if ../canEdit}}true{{else}}false{{/if}}">
+        <span class="ncm-scene-workbench__row-thumb">{{#if thumb}}<img src="{{thumb}}" alt="" loading="lazy" draggable="false">{{/if}}</span>
         <span class="ncm-scene-workbench__row-name">{{name}}</span>
         {{#if active}}<span class="ncm-scene-workbench__row-badge">활성</span>{{/if}}
       </button>
-      {{else}}
-      <p class="ncm-workbench__muted">아직 씬이 없습니다. 「새 씬」에서 배경을 골라 만드십시오.</p>
       {{/each}}
+      {{#unless folders.length}}{{#unless scenes.length}}<div class="ncm-workbench__folder-empty">이 폴더는 비어 있습니다.</div>{{/unless}}{{/unless}}
     </div>
   </aside>
 
   <section class="ncm-scene-workbench__editor" data-workbench-panel="form">
     <header class="ncm-scene-workbench__head">
       <div>
-        <span class="ncm-workbench__eyebrow">{{#if isNew}}새 씬{{else}}씬 편집{{/if}}</span>
+        <span class="ncm-workbench__eyebrow">{{#if isNew}}새 씬 · 만들 위치: {{currentFolderName}}{{else}}씬 편집{{/if}}</span>
         <label class="ncm-scene-workbench__name">씬 이름<input type="text" name="sceneName" value="{{state.name}}" placeholder="배경을 고르면 그림 이름으로 채워집니다" {{#unless canEdit}}disabled{{/unless}}></label>
       </div>
     </header>

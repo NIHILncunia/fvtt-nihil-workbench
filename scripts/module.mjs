@@ -24,7 +24,7 @@ import { groupSettingsWorkbenchButtons, injectSettingsWorkbenchButton, openWorkb
 import { installAutoAnimationsWorldEffectGuard } from './workbench/autoanimations-compat.mjs';
 import { openCompendiumWorkbench, refreshCompendiumWorkbench } from './workbench/compendium-workbench-app.mjs';
 import { content } from './content/index.mjs';
-import { canUseSceneWorkbench, openSceneWorkbench } from './workbench/scene-workbench-app.mjs';
+import { canUseSceneWorkbench, openSceneWorkbench, refreshSceneWorkbench } from './workbench/scene-workbench-app.mjs';
 import { examples } from './content/examples/ranged-fire.mjs';
 import { injectSettingsResourceButton, openResourceManager, registerResourceManager } from './resources/index.mjs';
 import { registerSecretHp } from './secret-hp/secret-hp.mjs';
@@ -262,6 +262,15 @@ function registerSceneHooks() {
     if (contextOptions.some(option => (option?.label ?? option?.name) === 'Nihil Workbench에서 편집')) return;
     contextOptions.push(sceneWorkbenchContextOption());
   });
+  for (const hook of ['createScene', 'deleteScene']) globalThis.Hooks.on(hook, () => refreshSceneWorkbench());
+  globalThis.Hooks.on('updateScene', (_scene, changed) => {
+    if (['name', 'folder', 'thumb', 'active'].some((key) => key in changed)) refreshSceneWorkbench();
+  });
+  for (const hook of ['createFolder', 'updateFolder', 'deleteFolder']) {
+    globalThis.Hooks.on(hook, (folder) => {
+      if (!folder.pack && folder.type === 'Scene') refreshSceneWorkbench();
+    });
+  }
   sceneHooksRegistered = true;
   return true;
 }

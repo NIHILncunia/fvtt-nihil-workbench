@@ -12,6 +12,7 @@ import {
   sceneNameFromEntry,
   sceneUpdateData,
 } from '../scripts/workbench/scene-fields.mjs';
+import { buildSceneBrowserModel } from '../scripts/workbench/scene-workbench-app.mjs';
 
 test('grid size comes from the image width and horizontal cell count', () => {
   assert.deepEqual(gridFromColumns(1500, 1000, 30), { size: 50, columns: 30, rows: 20, exact: true });
@@ -77,10 +78,12 @@ test('scene workbench template renders new and existing scene states', async () 
   const fresh = render({ canEdit: true, isNew: true, state: { name: '', src: '', columns: 20 }, scenes: [], grid: { ok: false, text: '배경 이미지 크기를 알 수 없습니다.' }, sizeText: '크기 미확인', luminosityText: '0.00', darknessText: '0.00', backgroundColor: '#000000' });
   assert.match(fresh, /씬 만들기/);
   assert.match(fresh, /배경 고르기/);
-  assert.doesNotMatch(fresh, /씬 삭제/);
+  assert.match(fresh, /data-action="deleteScene" disabled/);
+  assert.match(fresh, /data-action="editSceneFolder" disabled/);
+  assert.match(fresh, /이 폴더는 비어 있습니다/);
   const existing = render({ canEdit: true, isNew: false, state: { name: '성', src: 'a.webp', columns: 29, globalLight: true }, scenes: [{ id: 's', name: '성', selected: true, active: true }], grid: { ok: true, text: '한 칸 50px' }, sizeText: '1440×1920px', luminosityText: '0.00', darknessText: '0.70', backgroundColor: '#000000' });
   assert.match(existing, /씬 저장/);
-  assert.match(existing, /씬 삭제/);
+  assert.match(existing, /data-action="deleteScene" >/);
   assert.match(existing, /name="sceneGlobalLight" checked/);
   assert.match(existing, /is-selected/);
 });
@@ -108,4 +111,21 @@ test('scene thumbnails are made when missing or when the background changes', as
 
   const failing = { thumb: null, async createThumbnail() { throw new Error('CORS'); }, async update() { throw new Error('never'); } };
   assert.deepEqual(await refreshSceneThumbnail(failing, { nextSrc: 'a.webp' }), { updated: false, reason: 'CORS' });
+});
+
+test('scene browser lists only the folders and scenes directly inside the current folder', () => {
+  const root = { id: 'f1', type: 'Scene', name: '나 폴더', folder: null };
+  const child = { id: 'f2', type: 'Scene', name: '하위', folder: root };
+  const folders = [root, child, { id: 'f3', type: 'Scene', name: '가 폴더' }, { id: 'a1', type: 'Actor', name: '액터 폴더' }];
+  const scenes = [
+    { id: 's1', name: '나', thumb: '1.webp' },
+    { id: 's2', name: '가', thumb: '2.webp', active: true },
+    { id: 's3', name: '안쪽', thumb: '3.webp', folder: root },
+  ];
+  const top = buildSceneBrowserModel({ scenes, folders, selectedId: 's1' });
+  assert.deepEqual(top.folders.map(({ id }) => id), ['f3', 'f1']);
+  assert.deepEqual(top.scenes.map(({ id, selected }) => [id, selected]), [['s2', false], ['s1', true]]);
+  const inside = buildSceneBrowserModel({ scenes, folders, folderId: 'f1' });
+  assert.deepEqual(inside.folders.map(({ id }) => id), ['f2']);
+  assert.deepEqual(inside.scenes.map(({ id }) => id), ['s3']);
 });
