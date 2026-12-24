@@ -592,7 +592,7 @@ export async function openQuickClone(
             await app.close();
             if (onCreated) await onCreated(clone);
             else clone.sheet?.render?.(true);
-            globalThis.ui?.notifications?.info(`${clone.name}을(를) 만들었습니다. 체력 ${context.computed.hp} (${context.computed.hpFormula.formula}).`);
+            globalThis.ui?.notifications?.info(`간이 복제 완료: ${clone.name}. 체력 ${context.computed.hp} (${context.computed.hpFormula.formula}).`);
           } catch (error) {
             console.error(`${MODULE_ID} | 간이 복제 실패`, error);
             globalThis.ui?.notifications?.error(`간이 복제 실패: ${error?.message ?? error}`);

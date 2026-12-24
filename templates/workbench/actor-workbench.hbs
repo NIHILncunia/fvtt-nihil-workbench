@@ -150,10 +150,10 @@
     <div class="ncm-workbench__scroll ncm-actor-workbench__creation" data-workbench-scroll="form">
       <p class="ncm-workbench__notice">생성 위치: <strong>{{creation.folderName}}</strong></p>
       {{#if creation.isNpc}}{{#unless packTarget}}
-      <div class="ncm-actor-workbench__creation-methods">
-        <button type="button" data-action="selectNpcCreationMethod" data-creation-method="direct" class="{{#if creation.isDirect}}is-selected{{/if}}">직접 작성</button>
-        {{#if canCreateCreature}}<button type="button" data-action="selectNpcCreationMethod" data-creation-method="creature" class="{{#if creation.isCreature}}is-selected{{/if}}">크리처</button>{{/if}}
-        <button type="button" data-action="selectNpcCreationMethod" data-creation-method="sbi" class="{{#if creation.isSbi}}is-selected{{/if}}">SBI 문자열 사용</button>
+      <div class="ncm-actor-workbench__creation-methods" role="group" aria-label="만드는 방식">
+        <button type="button" data-action="selectNpcCreationMethod" data-creation-method="direct" class="{{#if creation.isDirect}}is-selected{{/if}}" aria-pressed="{{#if creation.isDirect}}true{{else}}false{{/if}}">직접 작성</button>
+        {{#if canCreateCreature}}<button type="button" data-action="selectNpcCreationMethod" data-creation-method="creature" class="{{#if creation.isCreature}}is-selected{{/if}}" aria-pressed="{{#if creation.isCreature}}true{{else}}false{{/if}}">크리처</button>{{/if}}
+        <button type="button" data-action="selectNpcCreationMethod" data-creation-method="sbi" class="{{#if creation.isSbi}}is-selected{{/if}}" aria-pressed="{{#if creation.isSbi}}true{{else}}false{{/if}}">SBI 문자열 사용</button>
       </div>
       {{/unless}}{{/if}}
       {{#if creation.isSbi}}
@@ -180,9 +180,10 @@
         <label>클래스<select name="creatureClass">{{#each creation.creature.classes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         <label>CR<select name="creatureCr">{{#each creation.creature.stages}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
         <label>등급<select name="creatureTier">{{#each creation.creature.tiers}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+        {{#if creation.creature.subclass}}<label>{{creation.creature.subclass.label}}<select name="creatureSubclass">{{#each creation.creature.subclass.choices}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
       </div>
       <label class="ncm-workbench__checkbox"><input type="checkbox" name="creatureManual" {{#if creation.creature.manual}}checked{{/if}}> 직접 고르기</label>
-      <p class="ncm-workbench__muted">켜지 않으면 무기·능력·팩션을 추천값으로 채워 바로 만듭니다. 켜면 선택 창에서 하나씩 고르며, 도중에 닫으면 크리처를 만들지 않습니다.</p>
+      <p class="ncm-workbench__muted">켜지 않으면 무기와 능력을 추천값으로 채워 바로 만듭니다. 켜면 무기와 능력을 선택 창에서 하나씩 고르며, 도중에 닫으면 크리처를 만들지 않습니다.</p>
       {{/if}}
       {{/if}}
       {{/if}}

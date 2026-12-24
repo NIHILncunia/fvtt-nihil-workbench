@@ -19,6 +19,10 @@ function fakeApi(create = async (options) => options) {
     classes: async () => GROUPS,
     stages: () => [{ value: 0.125, label: '1/8' }, { value: 1, label: '1' }, { value: 5, label: '5' }],
     tiers: () => [{ value: 'normal', label: '일반' }, { value: 'boss', label: '보스' }],
+    subclasses: async ({ classUuid, cr }) => (classUuid === 'warper' && cr < 1 ? null : {
+      label: classUuid === 'warper' ? '형태' : '팩션',
+      choices: [{ value: `${classUuid}-a`, label: '가' }, { value: `${classUuid}-b`, label: '나' }],
+    }),
     create,
   };
 }
@@ -72,6 +76,25 @@ test(
       [picked(changed.classes), picked(changed.stages), picked(changed.tiers)],
       [['warper'], ['0.125'], ['boss']],
     );
+    assert.deepEqual(
+      [first.subclass.label, picked(first.subclass.choices), changed.subclass, changed.draft.subclassUuid],
+      ['팩션', ['fighter-a'], null, ''],
+    );
+    const kept = await creatureCreationContext(
+      { ...first.draft, subclassUuid: 'fighter-b' },
+      fakeApi(),
+    );
+    assert.deepEqual(
+      picked(kept.subclass.choices),
+      ['fighter-b'],
+    );
+    assert.equal(
+      readCreatureControls(
+        { elements: { creatureClass: { value: 'wizard' }, creatureSubclass: { value: 'fighter-b' } } },
+        kept.draft,
+      ).subclassUuid,
+      '',
+    );
   },
 );
 
@@ -79,12 +102,12 @@ test(
   '화면에 있는 칸만 읽고 고른 값을 API에 숫자 CR로 넘긴다',
   async () => {
     const draft = readCreatureControls(
-      { elements: { creatureClass: { value: 'wizard' }, creatureCr: { value: '0.125' }, creatureManual: { type: 'checkbox', checked: true } } },
+      { elements: { creatureClass: { value: 'wizard' }, creatureCr: { value: '0.125' }, creatureSubclass: { value: 'wizard-b' }, creatureManual: { type: 'checkbox', checked: true } } },
       { tier: 'boss' },
     );
     assert.deepEqual(
       draft,
-      { family: '', classUuid: 'wizard', cr: '0.125', tier: 'boss', manual: true },
+      { family: '', classUuid: 'wizard', subclassUuid: 'wizard-b', cr: '0.125', tier: 'boss', manual: true },
     );
     const source = { name: '시험' };
     assert.deepEqual(
@@ -93,7 +116,7 @@ test(
         draft,
         fakeApi(),
       ),
-      { source, classUuid: 'wizard', cr: 0.125, tier: 'boss', manual: true },
+      { source, classUuid: 'wizard', cr: 0.125, tier: 'boss', subclassUuid: 'wizard-b', manual: true },
     );
     await assert.rejects(
       createWorkbenchCreature(
@@ -142,7 +165,7 @@ test(
       true,
       true,
     ));
-    for (const name of ['creatureFamily', 'creatureClass', 'creatureCr', 'creatureTier', 'creatureManual', 'actorName']) {
+    for (const name of ['creatureFamily', 'creatureClass', 'creatureCr', 'creatureTier', 'creatureSubclass', 'creatureManual', 'actorName']) {
       assert.ok(
         shown.includes(`name="${name}"`),
         name,

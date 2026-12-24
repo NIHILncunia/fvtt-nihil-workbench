@@ -154,6 +154,9 @@
 .ncm-actor-workbench__images { margin-top: 12px; }
 .ncm-actor-workbench__image-field { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--ncm-border); border-radius: 5px; }
 .ncm-actor-workbench__image-field > img { width: 100%; height: 160px; object-fit: contain; background: rgba(0, 0, 0, .2); border-radius: 4px; }
+.ncm-actor-workbench__creation-methods { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 16px; }
+.ncm-workbench .window-content .ncm-actor-workbench__creation-methods button { flex: 0 0 auto; width: auto; margin: 0; }
+.ncm-workbench .window-content .ncm-actor-workbench__creation-methods button.is-selected { color: #fff2cf; background: #4a3a24; border-color: var(--ncm-gold); }
 .ncm-workbench__checkbox { display: flex; align-items: center; gap: 7px; }
 .ncm-workbench__checkbox input { width: auto; }
 .ncm-actor-workbench__embedded-item-list { display: grid; gap: 6px; margin-top: 12px; }

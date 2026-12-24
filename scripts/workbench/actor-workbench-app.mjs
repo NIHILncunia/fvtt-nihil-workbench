@@ -1014,10 +1014,13 @@ function getActorWorkbenchClass() {
       );
       bindWorkbenchLayout(this);
       this.bindActorDragDrop();
-      this.form?.querySelector?.('[name="creatureFamily"]')?.addEventListener(
-        'change',
-        () => this.render({ force: true }),
-      );
+      // 대분류·클래스·CR에 따라 클래스 목록과 팩션·형태 칸이 달라진다.
+      for (const name of ['creatureFamily', 'creatureClass', 'creatureCr']) {
+        this.form?.querySelector?.(`[name="${name}"]`)?.addEventListener(
+          'change',
+          () => this.render({ force: true }),
+        );
+      }
       this.renderedActorId = this.creationState ? null : this.selectedActor?.id;
       this.renderedActorDocument = this.creationState ? null : this.selectedActor;
       globalThis.Hooks?.callAll('ncmWorkbenchStateChanged');
@@ -1421,7 +1424,7 @@ function getActorWorkbenchClass() {
       }
       if (actor) {
         if (this.creationState.method === 'creature') {
-          globalThis.ui?.notifications?.info?.(`${actor.name}을(를) 만들었습니다. 바로 편집할 수 있습니다.`);
+          globalThis.ui?.notifications?.info?.(`크리처 생성 완료: ${actor.name}. 바로 편집할 수 있습니다.`);
         }
         this.selectActor(actor);
         this.creationState = null;
