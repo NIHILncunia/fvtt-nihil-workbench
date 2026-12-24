@@ -210,7 +210,8 @@ export async function buildV13({
       );
     }
     for (const entry of await readdir(output)) {
-      if (runtimePaths.includes(entry) || entry === 'module.json' || entry === 'packs-v13') continue;
+      if (runtimePaths.includes(entry) || entry === 'module.json') continue;
+      if (entry === 'packs-v13' && manifest.packs.length) continue;
       await rm(
         path.join(
           output,

@@ -27,29 +27,8 @@
       }
     ]
   },
-  "packs": [
-    {
-      "name": "common-monsters",
-      "label": "BaseActor",
-      "path": "packs/common-monsters",
-      "type": "Actor",
-      "system": "dnd5e",
-      "ownership": {
-        "PLAYER": "NONE",
-        "ASSISTANT": "OWNER"
-      }
-    }
-  ],
-  "packFolders": [
-    {
-      "name": "NCM",
-      "sorting": "a",
-      "packs": [
-        "common-monsters"
-      ],
-      "folders": []
-    }
-  ],
+  "packs": [],
+  "packFolders": [],
   "esmodules": [
     "scripts/module.mjs"
   ],

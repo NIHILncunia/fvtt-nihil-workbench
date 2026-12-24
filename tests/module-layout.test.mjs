@@ -21,7 +21,5 @@ test('content directories and pack guidance exist', async () => {
     path.join(repositoryRoot, 'packs', 'README.md'),
     'utf8',
   );
-  assert.match(packGuide, /Module Maker/);
-  assert.match(packGuide, /common-monsters/);
-  assert.match(packGuide, /luxterra-scenes/);
+  assert.match(packGuide, /ncoc-rule-data/);
 });

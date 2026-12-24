@@ -11,7 +11,7 @@ const repositoryRoot = path.resolve(
   '..',
 );
 
-test('offline pack verifier reports only the registered BaseActor pack', async () => {
+test('offline pack verifier reports no packs when none are registered', async () => {
   const { stdout } = await executeFile(
     process.execPath,
     [path.join(repositoryRoot, 'scripts', 'verify-compendium-packs.mjs')],
@@ -22,11 +22,5 @@ test('offline pack verifier reports only the registered BaseActor pack', async (
   );
   const summary = JSON.parse(stdout);
 
-  assert.deepEqual(summary, {
-    'common-monsters': {
-      documentType: 'Actor',
-      documents: 90,
-      folders: ['보스', '엘리트', '일반'],
-    },
-  });
+  assert.deepEqual(summary, {});
 });

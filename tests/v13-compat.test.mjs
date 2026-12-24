@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ClassicLevel } from 'classic-level';
 import Handlebars from 'handlebars';
 import { sceneBackgroundSource } from '../scripts/chat-log/export.mjs';
 import { buildArmorClass, buildEffectChange, buildSenses } from '../scripts/content/builders.mjs';
@@ -695,7 +694,7 @@ test(
 );
 
 test(
-  'v13 build generates both matching manifests, the shared runtime and only the packed v13 actors',
+  'v13 build generates both matching manifests, the shared runtime and no packs',
   async () => {
     const temp = await mkdtemp(path.join(
       os.tmpdir(),
@@ -775,14 +774,7 @@ test(
       );
       assert.deepEqual(
         (await readdir(output)).sort(),
-        ['assets', 'data', 'module.json', 'packs-v13', 'scripts', 'styles', 'templates'],
-      );
-      assert.deepEqual(
-        await readdir(path.join(
-          output,
-          'packs-v13',
-        )),
-        ['common-monsters'],
+        ['assets', 'data', 'module.json', 'scripts', 'styles', 'templates'],
       );
       for (const relative of [
         'scripts/shared/compat.mjs',
@@ -801,61 +793,28 @@ test(
           )),
         );
       }
-      const packed = path.join(
-        output,
-        manifest.packs[0].path,
-      );
-      assert.ok((await readdir(packed)).every((entry) => !['LOCK', 'LOG', 'LOG.old'].includes(entry)));
-      const database = new ClassicLevel(
-        packed,
-        { keyEncoding: 'utf8', valueEncoding: 'json' },
-      );
-      await database.open({ readOnly: true });
-      try {
-        let actors = 0;
-        for await (const [key, value] of database.iterator()) {
-          if (!key.startsWith('!actors!')) continue;
-          assert.ok(Object.hasOwn(
-            value.system.attributes.ac,
-            'calc',
-          ));
-          assert.ok(Array.isArray(value.prototypeToken.detectionModes));
-          actors += 1;
-        }
-        assert.equal(
-          actors,
-          90,
-        );
-      } finally {
-        await database.close();
-      }
-      // 다시 빌드하면 코드의 낡은 파일은 지우고, 데이터가 같은 팩은 건드리지 않는다.
+      // 다시 빌드하면 코드의 낡은 파일과 등록이 사라진 팩 폴더를 지운다.
       const stale = path.join(
         output,
         'scripts',
         'stale-file.mjs',
       );
-      const marker = path.join(
-        packed,
-        'foundry-opened.marker',
+      const retiredPack = path.join(
+        output,
+        'packs-v13',
+        'retired',
+      );
+      await mkdir(
+        retiredPack,
+        { recursive: true },
       );
       await writeFile(
         stale,
         '',
       );
-      await writeFile(
-        marker,
-        '',
-      );
       await buildV13({ outputRoot: temp });
       await assert.rejects(readFile(stale));
-      assert.equal(
-        await readFile(
-          marker,
-          'utf8',
-        ),
-        '',
-      );
+      await assert.rejects(readdir(path.dirname(retiredPack)));
       const next = createV13Manifest(
         { ...rootManifest, version: '1.2.3' },
         { tag: 'v1.2.3' },

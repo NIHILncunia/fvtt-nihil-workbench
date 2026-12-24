@@ -42,35 +42,13 @@ const hpByCr = {
   30: { normal: 570, elite: 975, boss: 1700 },
 };
 
-test('BaseActor is the only pack directly under NCM', async () => {
+test('module registers no compendium packs or pack folders', async () => {
   const manifest = JSON.parse(
     await readFile(path.join(repositoryRoot, 'module.json'), 'utf8'),
   );
-  const pack = manifest.packs.find(({ name }) => name === 'common-monsters');
 
-  assert.deepEqual(pack, {
-    name: 'common-monsters',
-    label: 'BaseActor',
-    path: 'packs/common-monsters',
-    type: 'Actor',
-    system: 'dnd5e',
-    ownership: {
-      PLAYER: 'NONE',
-      ASSISTANT: 'OWNER',
-    },
-  });
-  assert.deepEqual(
-    manifest.packs.filter(({ name }) => name !== 'common-monsters'),
-    [],
-  );
-  assert.deepEqual(manifest.packFolders, [
-    {
-      name: 'NCM',
-      sorting: 'a',
-      packs: ['common-monsters'],
-      folders: [],
-    },
-  ]);
+  assert.deepEqual(manifest.packs, []);
+  assert.deepEqual(manifest.packFolders, []);
   assert.equal(Object.keys(hpByCr).length, 30);
   assert.deepEqual(hpByCr[1], { normal: 25, elite: 45, boss: 80 });
   assert.deepEqual(hpByCr[15], { normal: 260, elite: 430, boss: 775 });

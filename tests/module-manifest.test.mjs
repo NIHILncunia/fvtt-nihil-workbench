@@ -34,23 +34,6 @@ test('module manifest targets the approved Foundry and D&D5e versions', async ()
       verified: '6.1.1',
     },
   }]);
-  assert.deepEqual(manifest.packs, [
-    {
-      name: 'common-monsters',
-      label: 'BaseActor',
-      path: 'packs/common-monsters',
-      type: 'Actor',
-      system: 'dnd5e',
-      ownership: {
-        PLAYER: 'NONE',
-        ASSISTANT: 'OWNER',
-      },
-    },
-  ]);
-  assert.deepEqual(manifest.packFolders, [{
-    name: 'NCM',
-    sorting: 'a',
-    packs: ['common-monsters'],
-    folders: [],
-  }]);
+  assert.deepEqual(manifest.packs, []);
+  assert.deepEqual(manifest.packFolders, []);
 });
