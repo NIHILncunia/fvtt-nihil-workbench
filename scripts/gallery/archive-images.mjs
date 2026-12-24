@@ -70,6 +70,21 @@ export function imageSubjectName(item) {
   return folders.length > 1 ? folders[folders.length - 2] : (stem || null);
 }
 
+// 크리처와 연결되지 않은 그림은 creatures 바로 아래 폴더로 분류한다. 이름은 어셈블리의 크리처 분류와 같다.
+const CREATURE_FOLDER_GROUPS = Object.freeze({
+  NPCs: 'NPC',
+  Monsters: '몬스터',
+  Dragonlikes: '용종',
+  PCs: 'PC',
+  Deities: '신격',
+  Others: '기타',
+});
+
+export function creatureFolderGroup(path) {
+  const folder = /(?:^|\/)creatures\/([^/]+)\//.exec(String(path ?? ''))?.[1];
+  return CREATURE_FOLDER_GROUPS[folder] ?? null;
+}
+
 // API 항목 → 갤러리 카드. 올라가지 않았거나(주소 없음) 사용 안 함 표시가 된 그림은 뺀다.
 // 크리처와 연결되지 않은 캐릭터 그림(정체 미상 NPC 기본 포트 등)은 폴더 이름을 카드 이름으로 쓴다(2026-11-21).
 export function galleryEntry(
@@ -102,7 +117,7 @@ export function galleryEntry(
   const subjectName = source.area === 'char' || source.area === 'concept' ? imageSubjectName(item) : fileName;
   const name = creature?.name || subjectName || item.fileName || item.imageId;
   const group = source.area === 'char'
-    ? (creature?.classification || '분류 없음')
+    ? (creature?.classification || creatureFolderGroup(item.path) || '분류 없음')
     : source.area === 'concept'
       ? (item.world || '세계 없음')
       : (item.theme || '테마 없음');

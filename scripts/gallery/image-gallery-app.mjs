@@ -81,7 +81,10 @@ export function getImageGalleryClass() {
     }
 
     async _prepareContext() {
-      if (this.entries === null && !this.error && !this.loading) await this.load();
+      if (this.entries === null && !this.error && !this.loading) {
+        // 방금 올린 그림도 바로 보이도록 창을 열 때마다 새로 받는다. 장수가 많은 아이콘만 기억한 목록을 쓴다.
+        await this.load(this.kind !== 'icon');
+      }
       const sourceEntries = (this.entries ?? []).filter((entry) => (entry.gallerySource ?? entry.source) === this.source);
       const groups = entryGroups(sourceEntries);
       if (this.group && !groups.some((group) => group.value === this.group)) this.group = '';

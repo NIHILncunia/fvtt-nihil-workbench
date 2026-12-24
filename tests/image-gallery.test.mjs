@@ -121,7 +121,7 @@ test('creature images without a creature record are named by their folder', () =
   };
   const entry = galleryEntry(unknown, source);
   assert.equal(entry.name, '000 정체 미상');
-  assert.equal(entry.group, '분류 없음');
+  assert.equal(entry.group, 'NPC', '연결이 없으면 폴더로 분류한다');
   assert.equal(imageSubjectName({ ...unknown, fileName: null }), '000 정체 미상', 'falls back to the parent folder');
   assert.equal(imageSubjectName({ path: 'wiki/trpg/creatures/a/아칼라베인/드래곤폼/토큰.webp', fileName: '아칼라베인 드래곤폼 토큰.webp', role: '토큰' }), '아칼라베인 드래곤폼');
   assert.equal(galleryEntry(portraitItem, source).name, '그레일', 'creature name still wins');
@@ -140,4 +140,36 @@ test('gallery entries are ordered by Korean name order with numbers first', asyn
   const fetcher = async () => ({ ok: true, status: 200, json: async () => ({ error: false, data: { pages: 1, items } }) });
   const entries = await loadGalleryEntries('portrait', { token: 'tok', fetcher, now: 1, force: true });
   assert.equal(entries[0].name, '000 정체 미상');
+});
+
+test('크리처 연결이 없는 그림 세트도 폴더 분류에 나온다', () => {
+  const source = galleryKind('token').sources[0];
+  const groupOf = (folder, creature = null) => galleryEntry({
+    imageId: folder, path: `wiki/trpg/creatures/${folder}/묶음/이름/토큰.webp`, fileName: '이름 토큰.webp',
+    role: '토큰', url: 'https://x/a.webp', use: 'Y', creature,
+  }, source).group;
+  assert.deepEqual(
+    ['NPCs', 'Monsters', 'Dragonlikes', 'PCs', 'Deities', 'Others', '모르는 폴더'].map((folder) => groupOf(folder)),
+    ['NPC', '몬스터', '용종', 'PC', '신격', '기타', '분류 없음'],
+  );
+  assert.equal(groupOf('Monsters', { name: '이름', classification: 'NPC' }), 'NPC', '연결된 크리처의 분류가 먼저다');
+});
+
+test('갤러리를 다시 열면 그사이 올린 그림이 바로 보인다', async () => {
+  clearImageCache();
+  const original = { foundry: globalThis.foundry, game: globalThis.game, fetch: globalThis.fetch };
+  const items = [{ ...portraitItem }];
+  globalThis.foundry = { applications: { api: { ApplicationV2: class {}, HandlebarsApplicationMixin: (Base) => Base } } };
+  globalThis.game = { settings: { get: () => 'tok' } };
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ error: false, data: { pages: 1, items } }) });
+  try {
+    const { getImageGalleryClass } = await import('../scripts/gallery/image-gallery-app.mjs?reopen');
+    const Gallery = getImageGalleryClass();
+    assert.equal((await new Gallery({ kind: 'portrait' })._prepareContext()).total, 1);
+    items.push({ ...portraitItem, imageId: '12', creature: null });
+    assert.equal((await new Gallery({ kind: 'portrait' })._prepareContext()).total, 2);
+  } finally {
+    Object.assign(globalThis, original);
+    clearImageCache();
+  }
 });
