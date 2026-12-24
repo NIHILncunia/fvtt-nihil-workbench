@@ -1669,7 +1669,7 @@
 .ncm-quick-clone__footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 10px 0 0; background: var(--ncm-bg); }
 .ncm-quick-clone__table-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--ncm-panel-2); }
 
-/* 컴펜디움 제작 · 모듈 단위 관리(2026-12-10). */
+/* 컴펜디움 워크벤치 · 모듈 단위 관리(2026-12-10). */
 .ncm-compendium-workbench__entry-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -1756,3 +1756,57 @@
 .ncm-module-apply__steps { margin: 0 0 10px; padding-left: 1.3em; line-height: 1.7; }
 .ncm-module-apply__password { display: grid; gap: 8px; }
 .ncm-module-apply__password > div { display: flex; gap: 8px; }
+
+/* 항목 행은 이름이 길면 줄을 바꾸고 세로로 늘어난다(2026-12-25). 단추 공통 높이 규칙보다 우선해야 해서 .window-content를 붙인다. */
+.ncm-workbench .window-content :is(
+  .ncm-workbench__item-row,
+  .ncm-workbench__folder-row,
+  .ncm-actor-workbench__actor-row,
+  .ncm-actor-workbench__folder-row,
+  .ncm-actor-workbench__embedded-item-row > button:first-child,
+  .ncm-workbench__container-row-title button,
+  .ncm-workbench__activity-select,
+  .ncm-class-flow__link button:first-child,
+  .ncm-scene-workbench__row,
+  .ncm-compendium-workbench__entry,
+  .ncm-compendium-workbench__directory,
+  .ncm-import-rows > button
+) {
+  height: auto !important;
+  padding-block: 4px;
+  overflow: visible;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ncm-workbench .window-content :is(
+  .ncm-workbench__item-row .name,
+  .ncm-workbench__folder-row .name,
+  .ncm-actor-workbench__actor-row span,
+  .ncm-actor-workbench__folder-row span,
+  .ncm-actor-workbench__embedded-item-row span,
+  .ncm-actor-workbench__embedded-item-row small,
+  .ncm-workbench__effect-row small,
+  .ncm-class-flow__event,
+  .ncm-scene-workbench__row-name,
+  .ncm-gallery__name
+) {
+  min-width: 0;
+  overflow: visible;
+  line-height: 1.35;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 붙어 있는 요소 사이의 최소 간격 4px(2026-12-25). */
+.ncm-workbench .window-content .ncm-workbench__item-list > * + * { margin-top: 4px; }
+.ncm-workbench .window-content .ncm-workbench__card > :is(.ncm-workbench__header-actions, .ncm-actor-workbench__embedded-item-row) { margin-top: 4px; }
+.ncm-workbench .window-content .ncm-actor-workbench__item-import > button,
+.ncm-workbench .window-content button[data-action="createActorEffect"],
+.ncm-workbench .window-content .ncm-workbench__collapsible > button + button,
+.ncm-actor-workbench button[data-action="createActorEffect"] + .ncm-actor-workbench__embedded-item-row,
+.ncm-workbench .window-content .ncm-actor-workbench__embedded-item-row + .ncm-actor-workbench__embedded-item-row { margin-top: 4px; }
+/* 목록 칸이 창 높이에 눌려 행이 줄어들지 않게 내용 높이로 잡는다. */
+.ncm-workbench :is(.ncm-actor-workbench__actor-list, .ncm-scene-workbench__rows, .ncm-compendium-workbench__entries) { grid-auto-rows: max-content; }
+.ncm-compendium-workbench__entry-row:has(> .ncm-compendium-workbench__directory) { grid-template-columns: minmax(0, 1fr) auto; }

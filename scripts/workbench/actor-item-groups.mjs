@@ -23,6 +23,19 @@ const TABS = {
   spells: ['spell'],
 };
 
+// 액터 워크벤치에서 관리하지 않는 항목(2026-12-25). 액터에 든 데이터는 그대로 두고 화면에서만 뺀다.
+export const HIDDEN_ACTOR_ITEM_TYPES = new Set(['background', 'tool', 'loot', 'container', 'backpack']);
+const HIDDEN_FIELDS = /^system\.(currency\.|details\.background$)/;
+
+export function visibleActorSections(sections) {
+  return sections
+    .map((section) => ({
+      ...section,
+      fields: section.fields.filter((field) => !HIDDEN_FIELDS.test(field.path)),
+    }))
+    .filter((section, index) => section.fields.length || !sections[index].fields.length);
+}
+
 export function actorItemGroups(
   actor,
   tab,
@@ -42,6 +55,7 @@ export function actorItemGroups(
         ]
       : (TABS[tab] ?? []);
   return types
+    .filter((type) => !HIDDEN_ACTOR_ITEM_TYPES.has(type))
     .map((type) => ({
       type,
       title: TYPES[type] ?? registered[type] ?? type,

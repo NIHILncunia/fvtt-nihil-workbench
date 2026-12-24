@@ -5,7 +5,7 @@ import {
   buildActorFieldUpdate,
 } from '../scripts/workbench/actor-fields.mjs';
 import { ActorDraftStore } from '../scripts/workbench/actor-drafts.mjs';
-import { actorItemGroups } from '../scripts/workbench/actor-item-groups.mjs';
+import { actorItemGroups, visibleActorSections } from '../scripts/workbench/actor-item-groups.mjs';
 import { readHabitatInputs } from '../scripts/workbench/actor-list-fields.mjs';
 
 function fixture(type = 'character') {
@@ -357,18 +357,19 @@ test(
 );
 
 test(
-  'Owned items group all types exactly once and resolve subclass links without altering documents',
+  'Owned items group managed types exactly once, hide unmanaged types and resolve subclass links without altering documents',
   () =>
   configured(() => {
     const { actor, source } = fixture();
     const original = structuredClone(source);
+    const hidden = ['background', 'tool', 'loot', 'container', 'backpack'];
     const growth = actorItemGroups(
       actor,
       'growth',
     );
     assert.deepEqual(
       growth.map((group) => group.type),
-      ['class', 'subclass', 'race', 'background'],
+      ['class', 'subclass', 'race'],
     );
     assert.equal(
       growth[0].rows[0].summary,
@@ -384,8 +385,9 @@ test(
     );
     assert.equal(
       groups.flatMap((group) => group.rows).length,
-      source.items.length,
+      source.items.filter((item) => !hidden.includes(item.type)).length,
     );
+    assert.ok(groups.every((group) => !hidden.includes(group.type)));
     assert.ok(groups.find((group) => group.type === 'custom').canCreate);
     assert.equal(
       groups.find((group) => group.type === 'weapon').rows[0].summary,
@@ -531,5 +533,22 @@ test(
       source.system.details.habitat.value,
       original,
     );
+  }),
+);
+
+test(
+  'Actor workbench hides currency and the background item link but keeps every other field',
+  () =>
+  configured(() => {
+    const { actor } = fixture();
+    const paths = (sections) => sections.flatMap((section) => section.fields.map((field) => field.path));
+    const all = actorFieldSections(actor);
+    const isHidden = (path) => /^system\.currency\./.test(path) || path === 'system.details.background';
+    assert.ok(paths(all).some((path) => path.startsWith('system.currency.')));
+    assert.deepEqual(
+      paths(visibleActorSections(all)),
+      paths(all).filter((path) => !isHidden(path)),
+    );
+    assert.ok(visibleActorSections(all).every((section) => section.title !== '화폐'));
   }),
 );

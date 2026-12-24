@@ -109,7 +109,7 @@ export function getCompendiumWorkbenchClass() {
       id: 'ncm-compendium-workbench',
       classes: ['ncm-workbench', 'ncm-compendium-workbench'],
       tag: 'form',
-      window: { title: 'Nihil Workbench · 컴펜디움 제작', resizable: true },
+      window: { title: 'Nihil Workbench · 컴펜디움 워크벤치', resizable: true },
       position: { width: 1100, height: 760 },
       actions: {
         choose: this._choose,
@@ -130,7 +130,8 @@ export function getCompendiumWorkbenchClass() {
         removePack: this._removePack,
         stageModule: this._stageModule,
         resetModule: this._resetModule,
-        stageDelete: this._stageDelete,
+        discardNewModule: this._discardNewModule,
+        deleteModule: this._deleteModule,
         unstage: this._unstage,
         applyModules: this._applyModules,
       },
@@ -251,7 +252,7 @@ export function getCompendiumWorkbenchClass() {
       if (
         (unsaved || pending) &&
         !(await globalThis.foundry.applications.api.DialogV2.confirm({
-          window: { title: '컴펜디움 제작 닫기' },
+          window: { title: '컴펜디움 워크벤치 닫기' },
           content: pending
             ? '<p>적용하지 않은 모듈 변경이 있습니다. 버리고 닫으시겠습니까?</p>'
             : '<p>아직 등록하지 않은 입력을 버리고 닫으시겠습니까?</p>',
@@ -265,13 +266,18 @@ export function getCompendiumWorkbenchClass() {
       return Boolean(globalThis.game?.user?.isGM);
     }
 
+    // 워크벤치 자신은 지우면 이 창도 사라지므로 제외한다.
+    canDeleteModule(id) {
+      return this.canManageModules && id !== WORKBENCH_MODULE_ID && workbenchModuleIds().includes(id);
+    }
+
     moduleOptions() {
       const options = workbenchModuleIds().map((id) => {
         const module = moduleObject(id);
         const change = this.changes.get(id);
         return {
           value: id,
-          label: `${module?.title ?? id}${module?.active === false ? ' · 비활성' : ''}${change?.action === 'delete' ? ' · 삭제 예정' : change ? ' · 수정 대기' : ''}`,
+          label: `${module?.title ?? id}${module?.active === false ? ' · 비활성' : ''}${change ? ' · 수정 대기' : ''}`,
         };
       });
       for (const change of this.changes.values()) {
@@ -432,7 +438,11 @@ export function getCompendiumWorkbenchClass() {
         currentName: navigation.trail.at(-1)?.name ?? '내 모듈',
         hasParent: navigation.trail.length > 0,
         parentDepth: Math.max(0, navigation.trail.length - 1),
-        navigationEntries: navigation.children,
+        navigationEntries: navigation.children.map((node) => ({
+          ...node,
+          canDelete: node.kind === 'module' && this.canDeleteModule(node.id),
+        })),
+        canDeleteModule: this.canDeleteModule(this.moduleId),
         pack: choice,
         nativePack,
         query: this.query,
@@ -956,32 +966,74 @@ export function getCompendiumWorkbenchClass() {
       await this.rerender();
     }
 
-    static async _stageDelete(event) {
+    static async _discardNewModule(event) {
       event.preventDefault();
-      if (this.busy || !this.canManageModules) return;
+      if (this.busy) return;
       this.captureDraft();
-      const key = this.editingId;
-      const change = this.changes.get(key);
-      if (key === NEW_MODULE || change?.action === 'create') {
-        this.moduleDrafts.delete(key);
-        this.changes.delete(key);
-      } else {
-        const source = moduleSourceOf(key);
-        if (!canEditModuleManifest(source)) return;
-        const confirmed = await globalThis.foundry.applications.api.DialogV2.confirm({
-          window: { title: '모듈 삭제 예약' },
-          content: `<p><strong>${escapeHtml(source.title)}</strong> (${escapeHtml(key)}) 모듈을 삭제 대기에 담습니다. 적용하면 모듈 폴더와 그 안의 모든 팩 데이터가 지워지고 되돌릴 수 없습니다.</p>`,
-        });
-        if (!confirmed) return;
-        this.moduleDrafts.delete(key);
-        this.changes.set(
-          key,
-          { action: 'delete', id: key, title: source.title },
-        );
-      }
+      this.moduleDrafts.delete(this.editingId);
+      this.changes.delete(this.editingId);
       this.selectModule('');
-      this.tab = 'apply';
       await this.rerender();
+    }
+
+    // 모듈 폴더를 서버 PC에서 완전히 지운다. 내용을 보여 주고 묻고, 모듈 ID를 직접 입력해야 진행한다.
+    static async _deleteModule(
+      event,
+      target,
+    ) {
+      event.preventDefault();
+      const id = target?.dataset?.moduleId || this.moduleId;
+      if (this.busy || !this.canDeleteModule(id)) return;
+      this.captureDraft();
+      const { DialogV2 } = globalThis.foundry.applications.api;
+      const title = moduleObject(id)?.title ?? id;
+      const packs = Array.from(globalThis.game.packs ?? []).filter((pack) => pack.collection?.startsWith(`${id}.`));
+      const packList = packs
+        .map((pack) => `<li>${pack.folder ? `${escapeHtml(pack.folder.name)} / ` : ''}${escapeHtml(pack.title ?? pack.metadata?.label ?? pack.collection)} · ${pack.index?.size ?? 0}개</li>`)
+        .join('');
+      const dependents = Array.from(globalThis.game.modules?.values?.() ?? [])
+        .filter((module) => module.active && Array.from(module.relationships?.requires ?? []).some((entry) => entry.id === id))
+        .map((module) => module.title ?? module.id);
+      const others = Array.from(this.changes.keys()).filter((key) => key !== id).length;
+      const agreed = await DialogV2.confirm({
+        window: { title: '모듈 완전 삭제' },
+        content: `<p><strong>${escapeHtml(title)}</strong> (${escapeHtml(id)}) 모듈을 서버 PC에서 완전히 지웁니다. 되돌릴 수 없습니다.</p>
+          ${packList ? `<p>함께 지워지는 컴펜디움</p><ul>${packList}</ul>` : '<p>이 모듈에는 컴펜디움이 없습니다.</p>'}
+          ${dependents.length ? `<p><strong>이 모듈이 필요한 다른 모듈:</strong> ${escapeHtml(dependents.join(', '))}</p>` : ''}
+          ${others ? `<p>적용 대기 중인 다른 변경 ${others}건은 적용되지 않고 사라집니다.</p>` : ''}
+          <p>월드를 잠시 내렸다가 다시 올리므로 접속한 모든 사용자의 연결이 끊깁니다.</p>`,
+        yes: { label: '계속' },
+        no: { label: '취소', default: true },
+        rejectClose: false,
+      });
+      if (!agreed) return;
+      const answer = await DialogV2.prompt({
+        window: { title: '정말 삭제하시겠습니까?' },
+        content: `<p>삭제하려면 모듈 ID <strong>${escapeHtml(id)}</strong>를 그대로 입력하십시오.</p>
+          <label>모듈 ID<input type="text" name="confirmModuleId" autocomplete="off" autofocus></label>
+          <label>서버 관리자 비밀번호<input type="password" name="adminPassword" value="${escapeHtml(this.adminPassword ?? '')}" autocomplete="current-password"></label>`,
+        ok: {
+          label: '완전히 삭제',
+          icon: 'fa-solid fa-trash',
+          callback: (_event, button) => ({
+            id: button.form.elements.confirmModuleId.value.trim(),
+            password: button.form.elements.adminPassword.value,
+          }),
+        },
+        rejectClose: false,
+      });
+      if (!answer) return;
+      const problem = answer.id !== id
+        ? '모듈 ID가 달라서 삭제하지 않았습니다.'
+        : !answer.password ? '서버 관리자 비밀번호가 없어 삭제하지 않았습니다.' : '';
+      if (problem) {
+        globalThis.ui?.notifications?.warn?.(problem);
+        return;
+      }
+      await this.applyChanges(
+        [{ action: 'delete', id, title }],
+        answer.password,
+      );
     }
 
     static async _unstage(
@@ -1021,6 +1073,13 @@ export function getCompendiumWorkbenchClass() {
         content: `<p>아래 변경을 적용하려면 월드를 잠시 내렸다가 다시 올립니다. 접속한 모든 사용자의 연결이 끊기고, 다시 접속해야 합니다.</p><ul>${list}</ul>`,
       });
       if (!confirmed) return;
+      await this.applyChanges(changes, password);
+    }
+
+    async applyChanges(
+      changes,
+      password,
+    ) {
       rememberAdminPassword(this.rememberPassword ? password : '');
       const game = globalThis.game;
       this.busy = true;

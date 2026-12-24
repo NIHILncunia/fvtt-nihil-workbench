@@ -29,7 +29,7 @@ import {
 import { createEmbeddedItemContext } from './item-document-context.mjs';
 import { openEmbeddedItemWorkbench, prepareItemWorkbenchTransition } from './workbench-app.mjs';
 import { actorFieldSections, previewActorCombatCards } from './actor-fields.mjs';
-import { actorItemGroups } from './actor-item-groups.mjs';
+import { actorItemGroups, HIDDEN_ACTOR_ITEM_TYPES, visibleActorSections } from './actor-item-groups.mjs';
 import { habitatRows, readHabitatInputs } from './actor-list-fields.mjs';
 import { applyTokenVisionDefaults, detectionModeList, tokenDetectionRows, readTokenDetectionInputs } from './token-fields.mjs';
 import { ActorDraftStore, readActorControls } from './actor-drafts.mjs';
@@ -204,7 +204,7 @@ export function actorEditorTabs(type) {
     { key: 'basic', label: '기본 정보' },
     { key: 'combat', label: '전투 수치' },
     { key: 'items', label: '소유 항목' },
-    { key: 'background', label: '배경·출처' },
+    { key: 'background', label: '소개·출처' },
     { key: 'spells', label: '주문' },
     { key: 'token', label: '토큰' },
     { key: 'effects', label: '효과' },
@@ -841,7 +841,7 @@ function getActorWorkbenchClass() {
       });
       const actor = this.selectedActor;
       const selected = actor ? readActorWorkbenchModel(actor) : null;
-      const fieldSections = selected ? actorFieldSections(actor)
+      const fieldSections = selected ? visibleActorSections(actorFieldSections(actor))
         .filter(section => section.tab === this.activeEditorTabFor(actor.type) && section.fields.length) : [];
       for (const section of fieldSections) {
         if (!section.isDetectionModes && !section.isHabitats) continue;
@@ -880,7 +880,7 @@ function getActorWorkbenchClass() {
           spellDc: actor.system?.attributes?.spell?.dc,
           spellAttack: actor.system?.attributes?.spell?.attack,
           embeddedItems: buildEmbeddedItemBrowserModel(actor),
-          embeddedItemTypeOptions: embeddedItemTypeOptions(),
+          embeddedItemTypeOptions: embeddedItemTypeOptions().filter((option) => !HIDDEN_ACTOR_ITEM_TYPES.has(option.value)),
         } : null,
         editorTabs: selected ? actorEditorTabs(selected.type).map(tab => ({
           ...tab,

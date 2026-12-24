@@ -1085,3 +1085,61 @@ test(
     });
   },
 );
+
+test(
+  'Deleting a module asks twice, requires its exact ID and never offers the workbench itself',
+  async () => {
+    await fixture(async () => {
+      game.modules.set('ncoc-rule-data', { id: 'ncoc-rule-data', title: 'NCOC Rule Data', flags: {} });
+      game.modules.set('external', { id: 'external', title: 'External', flags: {} });
+      const { getCompendiumWorkbenchClass } = await fresh(
+        '../scripts/workbench/compendium-workbench-app.mjs',
+      );
+      const app = new (getCompendiumWorkbenchClass())();
+      const applied = [];
+      app.applyChanges = async (...args) => applied.push(args);
+      const asked = [];
+      let agree = true;
+      let answer = null;
+      const { DialogV2 } = foundry.applications.api;
+      DialogV2.confirm = async (options) => {
+        asked.push(options.content);
+        return agree;
+      };
+      DialogV2.prompt = async () => {
+        asked.push('prompt');
+        return answer;
+      };
+      const remove = (moduleId) => app.constructor._deleteModule.call(
+        app,
+        event,
+        { dataset: { moduleId } },
+      );
+      const context = await app._prepareContext();
+      assert.deepEqual(
+        context.navigationEntries.map((entry) => [entry.id, entry.canDelete]),
+        [['nihil-compendium-module', false], ['ncoc-rule-data', true]],
+      );
+      await remove('nihil-compendium-module');
+      await remove('external');
+      assert.equal(asked.length, 0);
+      agree = false;
+      await remove('ncoc-rule-data');
+      assert.equal(asked.length, 1);
+      assert.match(asked[0], /되돌릴 수 없습니다/);
+      agree = true;
+      for (answer of [
+        null,
+        { id: 'ncoc-rule', password: 'secret' },
+        { id: 'ncoc-rule-data', password: '' },
+      ]) await remove('ncoc-rule-data');
+      assert.deepEqual(applied, []);
+      answer = { id: 'ncoc-rule-data', password: 'secret' };
+      await remove('ncoc-rule-data');
+      assert.deepEqual(
+        applied,
+        [[[{ action: 'delete', id: 'ncoc-rule-data', title: 'NCOC Rule Data' }], 'secret']],
+      );
+    });
+  },
+);
