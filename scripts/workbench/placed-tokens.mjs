@@ -48,6 +48,15 @@ function tokenImage(token) {
   return token?._source?.texture?.src ?? token?.texture?.src ?? '';
 }
 
+// 배치 토큰에는 한글·공백이 퍼센트 인코딩된 경로가 저장되기도 한다. 풀어서 비교한다.
+function comparablePath(path) {
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
+}
+
 // 장면별로 바꿀 배치 토큰 목록을 만든다.
 export function placedTokenImageTargets(
   scenes,
@@ -60,7 +69,7 @@ export function placedTokenImageTargets(
     for (const token of scene?.tokens ?? []) {
       if (token?.actorId !== change.actorId) continue;
       const current = tokenImage(token);
-      if (current && current !== change.previous) continue;
+      if (current && comparablePath(current) !== comparablePath(change.previous)) continue;
       tokens.push({
         _id: token.id,
         'texture.src': change.next,

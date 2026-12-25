@@ -130,3 +130,19 @@ test('sync writes the token images to each scene and returns the count', async (
   assert.equal(scene.calls[0].type, 'Token');
   assert.equal(await syncPlacedTokenImages(null, [scene]), 0);
 });
+
+test('placed tokens with a percent-encoded path match the same decoded actor path', () => {
+  const scene = fakeScene([
+    fakeToken('t1', 'actor1', encodeURI('images/늑대 토큰 (적).webp')),
+    fakeToken('t2', 'actor1', encodeURI('images/따로 준 그림.webp')),
+  ]);
+  const [target] = placedTokenImageTargets(
+    [scene],
+    {
+      actorId: 'actor1',
+      previous: 'images/늑대 토큰 (적).webp',
+      next: 'images/늑대 토큰 (우호).webp',
+    },
+  );
+  assert.deepEqual(target.tokens, [{ _id: 't1', 'texture.src': 'images/늑대 토큰 (우호).webp' }]);
+});
