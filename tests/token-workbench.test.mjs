@@ -144,7 +144,7 @@ test('출처가 없는 토큰 액터는 원래 액터의 컴펜디움을 따르�
   assert.equal(placedTokenImageChange(target, { 'prototypeToken.texture.src': 'new.webp' }), null);
 });
 
-test('톱니는 마스터일 때만 가로채고 다른 사람은 기본 창이 뜬다', () => {
+test('톱니는 마스터와 AI 계정일 때만 가로채고 다른 사람은 기본 창이 뜬다', () => {
   const previous = globalThis.game;
   try {
     const { token } = placedToken();
@@ -164,7 +164,9 @@ test('톱니는 마스터일 때만 가로채고 다른 사람은 기본 창이 
       return [opened.length, stopped.length];
     };
     assert.deepEqual(run(MASTER), [1, 1]);
-    assert.deepEqual(run('OQtdayLfOZvUJYzL'), [0, 0]);
+    assert.deepEqual(run('OQtdayLfOZvUJYzL'), [1, 1]);
+    // 보조마스터1
+    assert.deepEqual(run('KQrXj9GAbxJbjW6Y'), [0, 0]);
     token.actor.type = 'vehicle';
     assert.deepEqual(run(MASTER), [0, 0]);
   } finally {

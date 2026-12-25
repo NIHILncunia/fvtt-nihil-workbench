@@ -53,8 +53,14 @@ import {
 const MODULE_ID = 'nihil-compendium-module';
 const TEMPLATE_PATH = `modules/${MODULE_ID}/templates/workbench/actor-workbench.hbs`;
 const PRIVILEGED_USER_IDS = new Set(['rDepyiOStMqbIYMg', 'rXB1GcSui4mDsgAn']);
-// 토큰 HUD의 톱니로 토큰 편집기를 여는 사람은 마스터뿐이다(2026-12-25 마스터 지시). 다른 GM은 Foundry 기본 창을 쓴다.
-export const TOKEN_WORKBENCH_USER_IDS = new Set(['rDepyiOStMqbIYMg']);
+// 토큰 HUD의 톱니로 토큰 편집기를 여는 계정은 마스터와 AI 계정이다(2026-12-25 마스터 지시). 다른 사람은 Foundry 기본 창을 쓴다.
+export const TOKEN_WORKBENCH_USER_IDS = new Set([
+  'rDepyiOStMqbIYMg', // Gamemaster
+  'OQtdayLfOZvUJYzL', // AI 1
+  'r9Jx12SDI5XQ6Yno', // AI 2
+  'hK0JC8h7bLYCos9O', // AI 3
+  'jHYsIfYiMkuJCmHo', // AI 4
+]);
 const ACTOR_TYPES = Object.freeze(['character', 'npc']);
 const NPC_CREATION_METHODS = Object.freeze(['direct', 'creature', 'sbi']);
 const BROWSER_TYPES = Object.freeze(['all', ...ACTOR_TYPES]);
