@@ -59,3 +59,19 @@ test('manual growth edits record changed damage and effect and ignore spent reso
   const edits = growthManualEditUpdate(fake(source), initial)['flags.ncoc-rule-data.workbenchLocalEdits'];
   assert.deepEqual(edits.map(edit => edit.path).sort(), ['effects.effect1', 'system.activities.a.damage.parts']);
 });
+
+test('edits to growth documents in any rule data compendium are stored for every creature', () => {
+  for (const [pack, actor, key] of [
+    ['ncoc-rule-data.luxterra-npc-growth', null, 'workbenchEdits'],
+    ['ncoc-rule-data.luxterra-class-features', null, 'workbenchEdits'],
+    ['ncoc-rule-data.luxterra-spells', null, 'workbenchEdits'],
+    ['world.items', null, 'workbenchLocalEdits'],
+    [null, {}, 'workbenchLocalEdits'],
+    [undefined, null, 'workbenchLocalEdits'],
+  ]) {
+    const source = { type: 'feat', name: '테스트', flags: { [MODULE]: { [GROWTH]: { type: 'feature' } } }, system: {}, effects: [] };
+    const initial = growthItemEditSnapshot(fake(source));
+    source.name = '고친 이름';
+    assert.deepEqual(Object.keys(growthManualEditUpdate({ ...fake(source), pack, actor }, initial)), [`flags.${MODULE}.${key}`]);
+  }
+});

@@ -50,7 +50,8 @@ export function growthManualEditUpdate(item, before) {
   const newEffects = Object.fromEntries((after.effects ?? []).map(e => [e._id, e]));
   appendDiff(changes, 'effects', oldEffects, newEffects);
   if (!changes.length) return {};
-  const flag = item.pack === 'ncoc-rule-data.luxterra-npc-growth' && !item.actor ? 'workbenchEdits' : 'workbenchLocalEdits';
+  // 성장 자료는 룰 데이터 모듈의 여러 컴펜디움(클래스 피쳐·주문·아이템 등)에 나뉘어 있다.
+  const flag = item.pack?.startsWith(`${MODULE}.`) && !item.actor ? 'workbenchEdits' : 'workbenchLocalEdits';
   const prior = after.flags?.[MODULE]?.[flag] ?? [];
   const next = [...prior];
   for (const change of changes) {
