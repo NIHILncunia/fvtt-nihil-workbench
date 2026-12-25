@@ -38,6 +38,7 @@ import { editOwnership } from './ownership-workbench-app.mjs';
 import { requireWriteResult } from './write-result.mjs';
 import { placedTokenImageChange, syncPlacedTokenImages } from './placed-tokens.mjs';
 import { bindTokenFrameSelect, isRulebookMonster, TOKEN_FRAMES } from './token-frames.mjs';
+import { isPlacedToken, tokenTargetActor, tokenTargetCollection } from './token-target.mjs';
 import { lockWorkbenchControls } from './save-state.mjs';
 import { editDocument, editToken } from './document-workbench-app.mjs';
 import { createFolderInWorkbench, itemTypeChoices, openItemLibrary } from './item-library.mjs';
@@ -52,6 +53,8 @@ import {
 const MODULE_ID = 'nihil-compendium-module';
 const TEMPLATE_PATH = `modules/${MODULE_ID}/templates/workbench/actor-workbench.hbs`;
 const PRIVILEGED_USER_IDS = new Set(['rDepyiOStMqbIYMg', 'rXB1GcSui4mDsgAn']);
+// 토큰 HUD의 톱니로 토큰 편집기를 여는 사람은 마스터뿐이다(2026-12-25 마스터 지시). 다른 GM은 Foundry 기본 창을 쓴다.
+export const TOKEN_WORKBENCH_USER_IDS = new Set(['rDepyiOStMqbIYMg']);
 const ACTOR_TYPES = Object.freeze(['character', 'npc']);
 const NPC_CREATION_METHODS = Object.freeze(['direct', 'creature', 'sbi']);
 const BROWSER_TYPES = Object.freeze(['all', ...ACTOR_TYPES]);
@@ -197,6 +200,12 @@ export function readActorEditForm(form) {
 
 export function canUseActorWorkbench() {
   return PRIVILEGED_USER_IDS.has(globalThis.game?.user?.id) || isWorkbenchUser();
+}
+
+export function canOpenTokenWorkbench(token) {
+  return TOKEN_WORKBENCH_USER_IDS.has(globalThis.game?.user?.id)
+    && isPlacedToken(token)
+    && isSupportedActor(token.actor);
 }
 
 export function actorEditorTabs(type) {
@@ -438,6 +447,8 @@ function getActorWorkbenchClass() {
         deleteActorEffect: NihilActorWorkbench._deleteActorEffectAction,
         openNativeActor: NihilActorWorkbench._openNativeActorAction,
         openTokenConfig: NihilActorWorkbench._openTokenConfigAction,
+        openNativeToken: NihilActorWorkbench._openNativeTokenAction,
+        restoreTokenActor: NihilActorWorkbench._restoreTokenActorAction,
         addTokenDetection: NihilActorWorkbench._addTokenDetectionAction,
         removeTokenDetection: NihilActorWorkbench._removeTokenDetectionAction,
         addActorHabitat: NihilActorWorkbench._addActorHabitatAction,
@@ -453,12 +464,20 @@ function getActorWorkbenchClass() {
     };
 
     packId = null;
+    // 장면에 놓인 토큰 하나를 편집할 때의 TokenDocument.
+    tokenTarget = null;
+
+    get title() {
+      return this.tokenTarget ? `Nihil Workbench · 토큰 편집기 · ${this.tokenTarget.name}` : super.title;
+    }
 
     get actorCollection() {
+      if (this.tokenTarget) return tokenTargetCollection(this.tokenTarget);
       return this.packId ? globalThis.game?.packs?.get?.(this.packId) : globalThis.game?.actors;
     }
 
     get actorFolders() {
+      if (this.tokenTarget) return new Map();
       return this.packId ? this.actorCollection?.folders : globalThis.game?.folders;
     }
 
@@ -776,6 +795,12 @@ function getActorWorkbenchClass() {
       return actorId ? this.actorCollection?.get?.(actorId) ?? null : null;
     }
 
+    // 아이템·효과 편집기처럼 실제 문서가 필요한 곳에 넘길 액터.
+    get selectedActorDocument() {
+      const actor = this.selectedActor;
+      return actor?.tokenTarget?.actor ?? actor;
+    }
+
     captureActorCreationDraft() {
       if (!this.creationState || !this.form || this.renderedActorId) return;
       if (this.creationState.method === 'creature') {
@@ -861,6 +886,7 @@ function getActorWorkbenchClass() {
       if (creature && this.creationState) this.creationState.creature = creature.draft;
       return {
         ...base,
+        tokenTarget: this.tokenTarget ? { linked: this.tokenTarget.actorLink, scene: this.tokenTarget.parent?.name } : null,
         packTarget: this.packId ? { id: this.packId, label: this.actorCollection?.title, locked: this.actorCollection?.locked } : null,
         browser: {
           ...browser,
@@ -1016,6 +1042,8 @@ function getActorWorkbenchClass() {
         context,
         options,
       );
+      // 창 제목은 처음 열 때만 그려지므로 토큰 이름이 바뀌면 직접 맞춘다.
+      if (this.tokenTarget && this.window?.title) this.window.title.textContent = this.title;
       bindWorkbenchLayout(this);
       this.bindActorDragDrop();
       // 대분류·클래스·CR에 따라 클래스 목록과 팩션·형태 칸이 달라진다.
@@ -1299,7 +1327,7 @@ function getActorWorkbenchClass() {
       target,
     ) {
       event.preventDefault();
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       const item = actor?.items?.get?.(target.dataset.embeddedItemId) ?? null;
       if (actor && item) {
         this.captureEditorDraft();
@@ -1317,7 +1345,7 @@ function getActorWorkbenchClass() {
     ) {
       event.preventDefault();
       if (!this.canManageActor()) return;
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       if (!actor?.createEmbeddedDocuments || !actor.isOwner) return;
       this.captureEditorDraft();
       if (!await prepareItemWorkbenchTransition()) return;
@@ -1340,7 +1368,7 @@ function getActorWorkbenchClass() {
     static async _duplicateEmbeddedItemAction(event, target) {
       event.preventDefault();
       if (!this.canManageActor()) return;
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       const item = actor?.items?.get?.(target.dataset.embeddedItemId) ?? null;
       if (!actor || !item) return;
       await createEmbeddedItemContext(actor, item).duplicate();
@@ -1350,7 +1378,7 @@ function getActorWorkbenchClass() {
     static async _deleteEmbeddedItemAction(event, target) {
       event.preventDefault();
       if (!this.canManageActor()) return;
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       const item = actor?.items?.get?.(target.dataset.embeddedItemId) ?? null;
       if (!actor || !item) return;
       if (!await this.confirmChange(
@@ -1519,7 +1547,7 @@ function getActorWorkbenchClass() {
     }
 
     async importOwnedItem(uuid) {
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       if (!this.canManageActor() || !actor?.isOwner) return;
       const item = await globalThis.fromUuid?.(String(uuid).trim());
       if (item?.documentName !== 'Item') throw new Error('월드 또는 컴펜디움의 아이템 UUID를 입력하십시오.');
@@ -1547,7 +1575,7 @@ function getActorWorkbenchClass() {
       target,
     ) {
       event.preventDefault();
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       if (!this.canManageActor() || !actor?.isOwner) return;
       this.captureEditorDraft();
       openItemLibrary({
@@ -1560,7 +1588,7 @@ function getActorWorkbenchClass() {
 
     static async _exportOwnedItemAction(event, target) {
       event.preventDefault();
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       const item = actor?.items.get(target.dataset.embeddedItemId);
       if (!this.canManageActor() || !actor?.isOwner || !item) return;
       this.captureEditorDraft();
@@ -1671,7 +1699,7 @@ function getActorWorkbenchClass() {
 
     static async _createActorEffectAction(event) {
       event.preventDefault();
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       if (!this.canManageActor() || !actor?.isOwner) return;
       const [effect] = await actor.createEmbeddedDocuments(
         'ActiveEffect',
@@ -1691,7 +1719,7 @@ function getActorWorkbenchClass() {
       target
     ) {
       event.preventDefault();
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       const effect = actor?.effects?.get?.(target.dataset.effectId);
       if (this.canManageActor() && actor?.isOwner && effect) {
         const child = editEffect(
@@ -1707,7 +1735,7 @@ function getActorWorkbenchClass() {
       target
     ) {
       event.preventDefault();
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       const effect = actor?.effects?.get?.(target.dataset.effectId);
       if (!this.canManageActor() || !actor?.isOwner || !effect) return;
       await effect.update({ disabled: !effect.disabled });
@@ -1718,7 +1746,7 @@ function getActorWorkbenchClass() {
       target
     ) {
       event.preventDefault();
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       const effect = actor?.effects?.get?.(target.dataset.effectId);
       if (!this.canManageActor() || !actor?.isOwner || !effect) return;
       const source = effect.toObject();
@@ -1736,7 +1764,7 @@ function getActorWorkbenchClass() {
       target
     ) {
       event.preventDefault();
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       const effect = actor?.effects?.get?.(target.dataset.effectId);
       if (!this.canManageActor() || !actor?.isOwner || !effect || !await this.confirmChange(
         '효과 삭제',
@@ -1748,7 +1776,7 @@ function getActorWorkbenchClass() {
     static async _openNativeActorAction(event) {
       event.preventDefault();
       this.captureEditorDraft();
-      const actor = this.selectedActor;
+      const actor = this.selectedActorDocument;
       if (this.canManageActor() && actor?.isOwner) editDocument(
         actor,
         { afterSave: () => this.render({ force: true }) },
@@ -1763,6 +1791,44 @@ function getActorWorkbenchClass() {
         actor,
         () => this.render({ force: true }),
       );
+    }
+
+    static async _openNativeTokenAction(event) {
+      event.preventDefault();
+      this.captureEditorDraft();
+      if (this.canManageActor() && isPlacedToken(this.tokenTarget)) await this.tokenTarget.sheet.render({ force: true });
+    }
+
+    static async _restoreTokenActorAction(event) {
+      event.preventDefault();
+      const token = this.tokenTarget;
+      if (!this.canManageActor() || !isPlacedToken(token) || token.actorLink || this.savingActor) return;
+      if (!await this.confirmChange(
+        '액터 값으로 되돌리기',
+        '<p>이 토큰에서 바꾼 HP·능력치·소유 항목·효과를 지우고 원래 액터의 값으로 되돌리시겠습니까? 저장하지 않은 입력도 버립니다. 크기·시야·광원·소속·이미지 같은 토큰 설정은 그대로 둡니다.</p>',
+      )) return;
+      this.savingActor = true;
+      const unlock = lockWorkbenchControls(this);
+      try {
+        const { name } = token;
+        await token.delta.restore();
+        // sync-token-name 모듈은 되돌리기를 액터 이름 변경으로 보고 토큰 이름을 바꾼다. 그 저장이 아직 도착하지
+        // 않았을 수 있으므로 지금 값과 비교하지 않고 이름을 다시 보낸다.
+        await token.update(
+          { name },
+          { diff: false },
+        );
+        this.drafts.records.clear();
+        this.initialControls = {};
+        globalThis.ui?.notifications?.info?.(`${token.name} 토큰을 원래 액터 값으로 되돌렸습니다.`);
+      } catch (error) {
+        globalThis.ui?.notifications?.error?.(`되돌리지 못했습니다: ${error.message}`);
+      } finally {
+        unlock();
+        this.savingActor = false;
+      }
+      this.renderedActorId = null;
+      await this.render({ force: true });
     }
 
     static async _applyTokenVisionDefaultsAction(event) {
@@ -1980,5 +2046,44 @@ export async function openPackActorWorkbench(
 export function refreshPackActorWorkbenches() {
   for (const app of packActorWorkbenches.values()) {
     if (app.rendered) refreshWorkbenchInBackground(app);
+  }
+}
+
+const tokenWorkbenches = new Map();
+
+/** 장면에 놓인 토큰 하나의 편집기를 연다. 토큰마다 창이 따로 열린다. */
+export async function openTokenWorkbench(token) {
+  if (!canUseActorWorkbench() || !isPlacedToken(token) || !isSupportedActor(token.actor)) return null;
+  const Class = getActorWorkbenchClass();
+  let app = tokenWorkbenches.get(token.uuid);
+  if (!app || app.tokenTarget !== token || app.state === Class.RENDER_STATES?.CLOSED) {
+    app = new Class({ id: `ncm-token-workbench-${token.parent.id}-${token.id}` });
+    app.tokenTarget = token;
+    for (const type of ACTOR_TYPES) app.editorTabs[type] = 'token';
+    tokenWorkbenches.set(
+      token.uuid,
+      app,
+    );
+  }
+  app.selectActor(tokenTargetActor(token));
+  showWorkbenchForm(
+    app,
+    { force: true },
+  );
+  await app.render({ force: true });
+  app.bringToFront?.();
+  return app;
+}
+
+export function refreshTokenWorkbenches() {
+  for (const [uuid, app] of tokenWorkbenches) {
+    if (!app.rendered) {
+      if (app.state === getActorWorkbenchClass().RENDER_STATES?.CLOSED) tokenWorkbenches.delete(uuid);
+      continue;
+    }
+    app.captureEditorDraft();
+    // 토큰이 지워졌으면 닫는다. 저장하지 않은 입력이 있으면 복사할 수 있게 남긴다.
+    if (!isPlacedToken(app.tokenTarget) && !app.drafts.records.size) void app.close();
+    else refreshWorkbenchInBackground(app);
   }
 }

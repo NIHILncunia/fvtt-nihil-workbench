@@ -1,5 +1,6 @@
 import { armorClassFields, senseRangePath } from '../shared/compat.mjs';
 import { addTokenPerceptionSections, detectionModeDeletions, validateTokenDetectionModes } from './token-fields.mjs';
+import { addPlacedTokenSections, tokenBarChoices } from './token-target.mjs';
 import { addActorPurposeSections } from './actor-purpose-fields.mjs';
 import { validateHabitat } from './actor-list-fields.mjs';
 
@@ -520,11 +521,16 @@ export function actorFieldSections(actor) {
         );
     }
   }
+  const bars = actor.tokenTarget ? tokenBarChoices(actor) : null;
+  const barOptions = bars ? { nullable: true, choices: bars } : {};
+  // 놓인 토큰은 좌우·상하 뒤집기를 음수 배율로 저장한다.
+  const scaleOptions = actor.tokenTarget ? {} : { min: 0.01 };
   const token = section(
     'token',
-    '배치할 토큰 기본값',
+    actor.tokenTarget ? '크기·소속·표시' : '배치할 토큰 기본값',
   );
-  add(
+  // 토큰 편집기에서는 위쪽의 이름 칸이 토큰 이름이다.
+  if (!actor.tokenTarget) add(
     token,
     'prototypeToken.name',
     '토큰 이름',
@@ -592,11 +598,15 @@ export function actorFieldSections(actor) {
     token,
     'prototypeToken.bar1.attribute',
     '막대 1 속성',
+    'text',
+    barOptions,
   );
   add(
     token,
     'prototypeToken.bar2.attribute',
     '막대 2 속성',
+    'text',
+    barOptions,
   );
   add(
     token,
@@ -614,20 +624,16 @@ export function actorFieldSections(actor) {
   add(
     token,
     'prototypeToken.texture.scaleX',
-    '이미지 가로 배율',
+    actor.tokenTarget ? '이미지 가로 배율 (음수면 좌우 뒤집기)' : '이미지 가로 배율',
     'number',
-    {
-      min: 0.01,
-    },
+    scaleOptions,
   );
   add(
     token,
     'prototypeToken.texture.scaleY',
-    '이미지 세로 배율',
+    actor.tokenTarget ? '이미지 세로 배율 (음수면 상하 뒤집기)' : '이미지 세로 배율',
     'number',
-    {
-      min: 0.01,
-    },
+    scaleOptions,
   );
   add(
     token,
@@ -635,6 +641,7 @@ export function actorFieldSections(actor) {
     '이미지 색조',
   );
   addTokenPerceptionSections({ section, add });
+  if (actor.tokenTarget) addPlacedTokenSections({ actor, source, section, add });
   addActorPurposeSections({ actor, source, config, section, add });
   const legacyPaths = [
     'name',

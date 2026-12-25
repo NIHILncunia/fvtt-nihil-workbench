@@ -6,9 +6,13 @@ import { registerGallerySettings } from './gallery/archive-images.mjs';
 import { isWorkbenchUser } from './shared/workbench-access.mjs';
 import { installFolderCreateDialog } from './workbench/folder-workbench.mjs';
 import { openStatblockImporter } from './statblock-importer/importer.mjs';
+import { bindTokenHudConfig } from './workbench/token-target.mjs';
 import {
+  canOpenTokenWorkbench,
   openActorWorkbench,
+  openTokenWorkbench,
   refreshActorWorkbench,
+  refreshTokenWorkbenches,
   syncDeletedActor,
   syncDeletedActorFolder,
   syncUpdatedActor,
@@ -61,6 +65,7 @@ function registerApi() {
     ...(module.api ?? {}),
     openStatblockImporter,
     openActorWorkbench,
+    openTokenWorkbench,
     openWorkbench,
     openWorkbenchLauncher,
     openCompendiumWorkbench,
@@ -205,6 +210,45 @@ function registerWorkbenchDocumentSyncHooks() {
     syncDeletedActorFolder(folder.id, parentFolderId);
   });
   documentSyncHooksRegistered = true;
+  return true;
+}
+
+let tokenWorkbenchHooksRegistered = false;
+
+function registerTokenWorkbenchHooks() {
+  if (tokenWorkbenchHooksRegistered || !globalThis.Hooks?.on) return false;
+  // 토큰의 톱니: 마스터가 누르면 토큰 편집기, 다른 사람이 누르면 Foundry 기본 창(2026-12-25).
+  globalThis.Hooks.on(
+    'renderTokenHUD',
+    (
+      hud,
+      html,
+    ) => bindTokenHudConfig({
+      hud,
+      html,
+      allowed: canOpenTokenWorkbench,
+      open: openTokenWorkbench,
+    }),
+  );
+  for (const hook of [
+    'updateToken',
+    'deleteToken',
+    'updateActor',
+    'deleteActor',
+    'updateActorDelta',
+    'deleteActorDelta',
+    'createItem',
+    'updateItem',
+    'deleteItem',
+    'createActiveEffect',
+    'updateActiveEffect',
+    'deleteActiveEffect',
+    'deleteScene',
+  ]) globalThis.Hooks.on(
+    hook,
+    () => refreshTokenWorkbenches(),
+  );
+  tokenWorkbenchHooksRegistered = true;
   return true;
 }
 
@@ -484,6 +528,7 @@ globalThis.Hooks?.once?.('init', () => {
   registerSceneRecorder();
   registerCombatRecorder();
   registerSceneHooks();
+  registerTokenWorkbenchHooks();
   registerApi();
   registerContextHook();
   registerActorContextHook();

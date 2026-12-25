@@ -369,7 +369,9 @@ export function editToken(
   const source = actor.toObject().prototypeToken;
   return openDocumentWorkbench({
     title: `${actor.name} · 전체 토큰 설정`,
-    help: '기본 토큰의 시야, 조명, 감지 모드와 모듈 설정을 편집합니다. 앞으로 배치할 토큰에 적용됩니다.',
+    help: actor.tokenTarget
+      ? '장면에 놓인 이 토큰의 모든 설정을 편집합니다. 다른 토큰과 기본 토큰은 바뀌지 않습니다.'
+      : '기본 토큰의 시야, 조명, 감지 모드와 모듈 설정을 편집합니다. 앞으로 배치할 토큰에 적용됩니다.',
     read: () => actor.toObject().prototypeToken,
     schema: actor.prototypeToken?.schema,
     roots: [

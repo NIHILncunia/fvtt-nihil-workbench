@@ -68,7 +68,10 @@ export function actorOriginUuid(
     const compendium = sources.find((source) => source.startsWith('Compendium.'));
     if (compendium) return compendium;
     const parent = sources.find((source) => source.startsWith('Actor.'));
-    current = parent ? actors?.get?.(parent.split('.')[1]) : null;
+    // 토큰이 따로 가진 액터에 출처가 없으면 그 토큰의 원래 액터를 따라간다.
+    current = parent
+      ? actors?.get?.(parent.split('.')[1])
+      : (current.tokenTarget ?? current.token)?.baseActor;
   }
   return null;
 }

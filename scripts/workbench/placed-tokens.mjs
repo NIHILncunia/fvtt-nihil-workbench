@@ -28,6 +28,8 @@ export function placedTokenImageChange(
   actor,
   update,
 ) {
+  // 토큰 하나를 편집할 때는 같은 액터의 다른 토큰을 건드리지 않는다.
+  if (actor.tokenTarget) return null;
   if (!actor || actor.pack) return null;
   const next = updatedTokenImage(update);
   if (typeof next !== 'string' || !next) return null;

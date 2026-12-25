@@ -1,6 +1,7 @@
 import { effectStartPatch } from '../shared/compat.mjs';
 import { getDocumentWorkbenchClass } from './document-workbench-app.mjs';
 import { requirePackDocument, rootDocument } from './compendium-adapter.mjs';
+import { isPlacedTokenActor } from './token-target.mjs';
 import {
   effectFields,
   effectGroups,
@@ -33,7 +34,7 @@ export function canEditWorkbenchEffect(effect, callerCanEdit = () => true) {
     && !effect.pack && !parent?.pack && !owner?.pack
     && [effect, parent, parent?.parent, owner].every(document => document?.isOwner !== false
       && document?.canUserModify?.(globalThis.game?.user, 'update') !== false)
-    && (!collection?.get || collection.get(owner.id) === owner)
+    && (!collection?.get || collection.get(owner.id) === owner || isPlacedTokenActor(owner))
     && (!parent?.effects?.get || parent.effects.get(effect.id) === effect)
     && (parent === owner || !owner?.items?.get || owner.items.get(parent.id) === parent));
 }

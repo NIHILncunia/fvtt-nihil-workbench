@@ -75,6 +75,7 @@ export class ActorDraftStore {
       const baselineActor = {
         type: actor.type,
         system: actor.system,
+        tokenTarget: actor.tokenTarget,
         toObject: () => record.source,
       };
       try {
@@ -104,6 +105,7 @@ export class ActorDraftStore {
     const baselineActor = {
       type: actor.type,
       system: actor.system,
+      tokenTarget: actor.tokenTarget,
       toObject: () => record.source,
     };
     const requested = buildActorWorkbenchUpdate(

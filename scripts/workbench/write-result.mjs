@@ -1,4 +1,5 @@
 import { requirePackDocument, rootDocument } from './compendium-adapter.mjs';
+import { isPlacedTokenActor } from './token-target.mjs';
 
 export function requireWriteResult(result, label = '변경사항 저장') {
   if (!result || (Array.isArray(result) && !result.length)) {
@@ -20,7 +21,7 @@ export function requireWritableItem(item, canManage) {
   }
   const collection = actor?.items ?? globalThis.game?.items;
   if (!item || item.pack || collection?.get?.(item.id) !== item
-    || (actor && globalThis.game?.actors?.get?.(actor.id) !== actor)
+    || (actor && globalThis.game?.actors?.get?.(actor.id) !== actor && !isPlacedTokenActor(actor))
     || !canManage || item.isOwner === false || actor?.isOwner === false
     || item.canUserModify?.(globalThis.game?.user, 'update') === false
     || actor?.canUserModify?.(globalThis.game?.user, 'update') === false) {
