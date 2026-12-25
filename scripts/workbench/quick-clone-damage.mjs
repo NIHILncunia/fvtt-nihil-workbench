@@ -142,3 +142,33 @@ export async function applyDamageScaling(
   if (updates.length) await clone.updateEmbeddedDocuments('Item', updates);
   return plans;
 }
+
+/**
+ * 명중과 내성 DC를 기준값으로 고정한다. 몬스터 클래스와 같이 활동에 고정 수치를 넣는다.
+ * 무기와 몬스터 특성만 바꾼다. 주문은 액터의 주문 보너스로 맞추고, 물약 같은 장비의 DC는 그대로 둔다.
+ */
+export function checkItemUpdates(
+  actor,
+  { hit, dc },
+) {
+  const updates = [];
+  for (const item of values(actor?.items)) {
+    if (!['weapon', 'feat'].includes(item?.type)) continue;
+    const update = {};
+    for (const activity of values(item?.system?.activities)) {
+      const path = `system.activities.${activity.id}`;
+      if (activity.type === 'attack') {
+        update[`${path}.attack.flat`] = true;
+        update[`${path}.attack.bonus`] = String(hit);
+      } else if (activity.type === 'save') {
+        update[`${path}.save.dc.calculation`] = '';
+        update[`${path}.save.dc.formula`] = String(dc);
+      } else if (activity.type === 'cast' && activity.spell?.challenge?.override) {
+        update[`${path}.spell.challenge.attack`] = hit;
+        update[`${path}.spell.challenge.save`] = dc;
+      }
+    }
+    if (Object.keys(update).length) updates.push({ _id: item.id, ...update });
+  }
+  return updates;
+}

@@ -1,50 +1,56 @@
-// 몬스터 간이 복제(2026-12-09): CR별 기준표, 등급 구간, 성향 배수와 계산.
-// 수치 정본: 데이터센터 「몬스터 간이 복제 워크벤치 수치 기준 (5.5)」. 모든 값은 기본값이며 월드 설정으로 바꾼다.
+// 몬스터 간이 복제(2026-12-09): CR별 기준표, 등급 배수, 성향 배수와 계산.
+// 수치 정본(2026-12-25): NCOC Rule Data 몬스터 클래스의 전투 기준(COMBAT_STANDARD). 같은 CR·등급이면 클래스로 만든 몬스터와 수치가 같다.
+// 모든 값은 기본값이며 월드 설정으로 바꾼다.
 
 export const CR_VALUES = Object.freeze([
   0, 0.125, 0.25, 0.5,
   ...Array.from({ length: 30 }, (_, index) => index + 1),
 ]);
 
-// [CR, 체력 최소, 체력 최대, AC, 공격 수, 피해 최소, 피해 최대, 명중(참고), DC(참고)]
+// [CR, 체력 최소, 체력 최대, 체력, AC, 공격 수, 피해/라운드, 명중, 전설 저항(보스)]. 모두 일반 등급 값이고 DC는 명중 + 8이다.
+// CR 0은 몬스터 클래스에 없어 CR 1/8 아래로 이어 정한 값이다.
 const DEFAULT_ROWS = [
-  [0, 1, 4, 12, 1, 1, 2, 2, 12],
-  [0.125, 5, 10, 12, 1, 4, 5, 4, 11],
-  [0.25, 11, 15, 12, 1, 5, 7, 4, 12],
-  [0.5, 17, 22, 12, 1, 6, 10, 4, 12],
-  [1, 22, 31, 13, 1, 8, 14, 5, 12],
-  [2, 36, 52, 13, 1, 10, 18, 5, 12],
-  [3, 52, 66, 14, 2, 18, 26, 5, 13],
-  [4, 65, 82, 15, 2, 19, 33, 6, 13],
-  [5, 84, 105, 15, 2, 22, 39, 7, 15],
-  [6, 90, 115, 15, 2, 30, 45, 7, 15],
-  [7, 104, 131, 16, 2, 32, 51, 7, 15],
-  [8, 112, 138, 16, 2, 37, 60, 7, 15],
-  [9, 130, 157, 16, 2, 38, 60, 9, 16],
-  [10, 145, 178, 16, 3, 42, 67, 9, 16],
-  [11, 161, 200, 17, 3, 45, 78, 9, 17],
-  [12, 170, 212, 17, 3, 50, 79, 9, 17],
-  [13, 180, 218, 17, 3, 52, 80, 11, 18],
-  [14, 190, 230, 17, 3, 54, 82, 10, 18],
-  [15, 198, 238, 17, 3, 56, 90, 10, 18],
-  [16, 205, 250, 18, 3, 58, 96, 12, 20],
-  [17, 215, 262, 19, 3, 60, 96, 13, 20],
-  [18, 230, 280, 19, 3, 62, 98, 11, 19],
-  [19, 245, 300, 19, 3, 64, 100, 14, 21],
-  [20, 290, 336, 20, 3, 66, 108, 14, 21],
-  [21, 300, 346, 20, 3, 68, 110, 15, 22],
-  [22, 350, 430, 20, 3, 80, 110, 15, 22],
-  [23, 370, 450, 20, 3, 82, 112, 15, 23],
-  [24, 400, 500, 21, 3, 84, 115, 16, 24],
-  [25, 430, 520, 22, 3, 90, 130, 18, 24],
-  [26, 460, 550, 22, 3, 95, 135, 17, 23],
-  [27, 490, 590, 22, 3, 100, 140, 17, 24],
-  [28, 520, 630, 23, 3, 105, 145, 17, 25],
-  [29, 560, 680, 23, 3, 110, 150, 18, 25],
-  [30, 600, 720, 24, 3, 115, 155, 19, 25],
+  [0, 1, 4, 2, 12, 1, 2, 2, 0],
+  [0.125, 7, 11, 8, 12, 1, 6, 4, 0],
+  [0.25, 11, 15, 13, 12, 1, 8, 4, 0],
+  [0.5, 16, 22, 19, 13, 1, 10, 4, 0],
+  [1, 22, 33, 26, 13, 1, 13, 5, 0],
+  [2, 38, 52, 45, 13, 1, 20, 5, 0],
+  [3, 53, 68, 65, 14, 1, 25, 5, 0],
+  [4, 63, 80, 71, 15, 2, 31, 5, 0],
+  [5, 90, 111, 94, 15, 2, 37, 7, 1],
+  [6, 97, 123, 110, 15, 2, 42, 7, 1],
+  [7, 119, 134, 127, 16, 2, 47, 7, 1],
+  [8, 131, 143, 136, 16, 2, 53, 7, 1],
+  [9, 147, 164, 157, 18, 2, 57, 9, 1],
+  [10, 148, 184, 162, 18, 2, 61, 9, 1],
+  [11, 157, 201, 184, 17, 2, 68, 10, 2],
+  [12, 187, 206, 192, 18, 3, 74, 10, 2],
+  [13, 194, 226, 200, 18, 3, 80, 11, 2],
+  [14, 195, 232, 205, 19, 3, 86, 11, 2],
+  [15, 196, 239, 210, 18, 3, 92, 11, 2],
+  [16, 209, 250, 243, 19, 3, 98, 12, 2],
+  [17, 222, 293, 253, 19, 3, 106, 13, 3],
+  [18, 246, 314, 280, 20, 3, 115, 13, 3],
+  [19, 269, 343, 306, 19, 3, 124, 14, 3],
+  [20, 293, 373, 333, 20, 4, 133, 14, 3],
+  [21, 324, 412, 368, 21, 4, 142, 15, 3],
+  [22, 354, 450, 402, 21, 4, 152, 16, 3],
+  [23, 412, 524, 468, 22, 4, 162, 16, 3],
+  [24, 450, 572, 511, 22, 4, 172, 17, 3],
+  [25, 487, 619, 553, 23, 4, 183, 18, 3],
+  [26, 512, 652, 582, 23, 4, 195, 18, 3],
+  [27, 538, 684, 611, 24, 4, 208, 18, 3],
+  [28, 562, 716, 639, 24, 4, 222, 18, 3],
+  [29, 588, 748, 668, 25, 4, 236, 19, 3],
+  [30, 613, 781, 697, 25, 4, 250, 19, 3],
 ];
 
-export const TABLE_FIELDS = Object.freeze(['hpMin', 'hpMax', 'ac', 'attacks', 'dmgMin', 'dmgMax', 'hit', 'dc']);
+// 저장된 설정의 표 형식. 2 이전(등급 구간을 굴리던 표)은 뜻이 달라 쓰지 않는다.
+export const RULES_VERSION = 2;
+
+export const TABLE_FIELDS = Object.freeze(['hpMin', 'hpMax', 'hp', 'ac', 'attacks', 'damage', 'hit', 'legres']);
+export const GRADE_FIELDS = Object.freeze(['hpMul', 'hpAdd', 'damage', 'turn', 'hit']);
 
 export const GRADES = Object.freeze([
   { key: 'normal', label: '일반' },
@@ -63,14 +69,15 @@ export const SIZE_HIT_DIE = Object.freeze({ tiny: 4, sm: 6, med: 8, lg: 10, huge
 
 export function defaultQuickCloneRules() {
   return {
-    table: DEFAULT_ROWS.map(([cr, hpMin, hpMax, ac, attacks, dmgMin, dmgMax, hit, dc]) => ({
-      cr, hpMin, hpMax, ac, attacks, dmgMin, dmgMax, hit, dc,
+    version: RULES_VERSION,
+    table: DEFAULT_ROWS.map(([cr, hpMin, hpMax, hp, ac, attacks, damage, hit, legres]) => ({
+      cr, hpMin, hpMax, hp, ac, attacks, damage, hit, legres,
     })),
-    // 범위 안의 위치(%). 일반 아래 1/3, 엘리트 가운데, 보스 위 1/3.
+    // 일반 값에 곱하고 더한다. turn은 전설 행동이 있는 몬스터가 자기 턴에 쓰는 몫이며 나머지는 전설 행동이 맡는다.
     grades: {
-      normal: { from: 0, to: 100 / 3 },
-      elite: { from: 100 / 3, to: 200 / 3 },
-      boss: { from: 200 / 3, to: 100 },
+      normal: { hpMul: 1, hpAdd: 0, damage: 1, turn: 1, hit: 0 },
+      elite: { hpMul: 1.5, hpAdd: 5, damage: 1.5, turn: 1.5, hit: 1 },
+      boss: { hpMul: 2, hpAdd: 15, damage: 1.75, turn: 1.25, hit: 2 },
     },
     temperaments: {
       power: { hp: 0.85, damage: 1.15 },
@@ -88,7 +95,7 @@ function finite(value, fallback) {
 /** 저장된 설정(일부만 있어도 된다)을 기본값 위에 덮어 완전한 규칙으로 만든다. */
 export function normalizeQuickCloneRules(stored) {
   const rules = defaultQuickCloneRules();
-  if (!stored || typeof stored !== 'object') return rules;
+  if (!stored || typeof stored !== 'object' || stored.version !== RULES_VERSION) return rules;
   const storedRows = new Map((Array.isArray(stored.table) ? stored.table : [])
     .map((row) => [Number(row?.cr), row]));
   rules.table = rules.table.map((row) => {
@@ -97,16 +104,16 @@ export function normalizeQuickCloneRules(stored) {
     const next = { cr: row.cr };
     for (const field of TABLE_FIELDS) next[field] = finite(source[field], row[field]);
     if (next.hpMax < next.hpMin) [next.hpMin, next.hpMax] = [next.hpMax, next.hpMin];
-    if (next.dmgMax < next.dmgMin) [next.dmgMin, next.dmgMax] = [next.dmgMax, next.dmgMin];
     next.attacks = Math.max(1, Math.round(next.attacks));
     return next;
   });
   for (const { key } of GRADES) {
     const source = stored.grades?.[key];
     if (!source) continue;
-    const from = Math.min(100, Math.max(0, finite(source.from, rules.grades[key].from)));
-    const to = Math.min(100, Math.max(0, finite(source.to, rules.grades[key].to)));
-    rules.grades[key] = from <= to ? { from, to } : { from: to, to: from };
+    rules.grades[key] = Object.fromEntries(GRADE_FIELDS.map((field) => [
+      field,
+      finite(source[field], rules.grades[key][field]),
+    ]));
   }
   for (const { key } of TEMPERAMENTS) {
     const source = stored.temperaments?.[key];
@@ -138,14 +145,6 @@ export function crRow(rules, cr) {
   ));
 }
 
-/** 보스는 원래 CR보다 1 높은 CR을 기본으로 제안한다. */
-export function nextCr(cr) {
-  const index = CR_VALUES.findIndex((value) => value >= finite(cr, 0));
-  if (index < 0) return CR_VALUES.at(-1);
-  if (CR_VALUES[index] > cr) return CR_VALUES[index];
-  return CR_VALUES[Math.min(index + 1, CR_VALUES.length - 1)];
-}
-
 export function proficiencyForCr(cr) {
   return Math.floor((Math.max(finite(cr, 0), 1) + 7) / 4);
 }
@@ -154,18 +153,14 @@ export function abilityModifier(score) {
   return Math.floor((finite(score, 10) - 10) / 2);
 }
 
-/** 등급 구간의 정수 범위. CR 5 체력 84–105 → 일반 84–91, 엘리트 91–98, 보스 98–105. */
-export function gradeBand(
-  min,
-  max,
+/** 일반 등급 체력에 등급 배수를 적용한다. CR 5: 일반 94 → 엘리트 146, 보스 203. */
+export function gradeHp(
+  base,
   rules,
   grade,
 ) {
-  const band = rules.grades[grade] ?? rules.grades.normal;
-  const span = max - min;
-  const low = Math.round(min + (span * band.from) / 100);
-  const high = Math.round(min + (span * band.to) / 100);
-  return { min: low, max: Math.max(low, high) };
+  const { hpMul, hpAdd } = rules.grades[grade] ?? rules.grades.normal;
+  return Math.max(1, Math.round(base * hpMul + hpAdd));
 }
 
 export function rollInteger(
@@ -177,16 +172,16 @@ export function rollInteger(
 }
 
 /**
- * 등급 구간에서 굴린 값(roll)에 성향 배수를 곱하고 직접 보정을 더한다.
- * 적용 순서: 자동 값 → 등급·성향 → 직접 보정.
+ * 기준값에 성향 배수를 곱하고 직접 보정을 더한다.
+ * 적용 순서: 기준표 → 등급·성향 → 직접 보정.
  */
 export function finalValue(
-  roll,
+  base,
   multiplier,
   adjust,
   minimum = 1,
 ) {
-  return Math.max(minimum, Math.round(finite(roll, 0) * finite(multiplier, 1)) + Math.round(finite(adjust, 0)));
+  return Math.max(minimum, Math.round(finite(base, 0) * finite(multiplier, 1)) + Math.round(finite(adjust, 0)));
 }
 
 export function hitDieForSize(size) {
@@ -271,31 +266,36 @@ export function computeQuickClone(
   rules,
 ) {
   const row = crRow(rules, state.cr);
+  const grade = rules.grades[state.grade] ?? rules.grades.normal;
   const temperament = rules.temperaments[state.temperament] ?? rules.temperaments.balanced;
-  const hpBand = gradeBand(row.hpMin, row.hpMax, rules, state.grade);
-  const damageBand = gradeBand(row.dmgMin, row.dmgMax, rules, state.grade);
   const adjust = state.adjust ?? {};
-  const hp = finalValue(state.hpRoll, temperament.hp, adjust.hp);
-  const damage = finalValue(state.damageRoll, temperament.damage, adjust.damage);
+  // hpRoll은 「다시 굴리기」로 일반 등급 범위에서 굴린 값이다. 굴리지 않았으면 기준 체력을 쓴다.
+  const gradedHp = gradeHp(state.hpRoll ?? row.hp, rules, state.grade);
+  const hp = finalValue(gradedHp, temperament.hp, adjust.hp);
+  const gradedDamage = Math.round(row.damage * grade.damage);
+  const damage = finalValue(gradedDamage, temperament.damage, adjust.damage);
+  // 클래스와 같이 CR 1 이상 보스의 전설 행동 몫은 자기 턴 피해에서 뺀다. 전설 행동이 없는 몬스터는 전부 자기 턴에 쓴다.
+  const usesLegendary = Boolean(state.legendary) && state.cr >= 1 && grade.turn < grade.damage;
+  const turnDamage = usesLegendary ? damage * (grade.turn / grade.damage) : damage;
   const conMod = abilityModifier(state.abilities?.con);
   const die = hitDieForSize(state.size);
-  const proficiency = proficiencyForCr(state.cr);
-  const mods = Object.fromEntries(Object.entries(state.abilities ?? {}).map(([key, score]) => [key, abilityModifier(score)]));
-  const physical = Math.max(mods.str ?? 0, mods.dex ?? 0);
-  const mental = Math.max(mods.int ?? 0, mods.wis ?? 0, mods.cha ?? 0);
-  const attacks = Math.max(1, Math.round(finite(state.attacks, row.attacks)));
+  const attacks = Math.max(1, Math.round(finite(state.attacks ?? row.attacks, row.attacks)));
+  const standardHit = Math.round(row.hit + grade.hit);
   return {
     row,
-    hpBand,
-    damageBand,
+    gradedHp,
+    gradedDamage,
     hp,
     hpFormula: hitPointFormula(hp, die, conMod),
     ac: Math.max(1, row.ac + Math.round(finite(adjust.ac, 0))),
     attacks,
     damage,
-    damagePerAttack: damage / attacks,
-    proficiency,
-    hit: proficiency + physical + Math.round(finite(adjust.hit, 0)),
-    dc: 8 + proficiency + mental + Math.round(finite(adjust.dc, 0)),
+    turnDamage,
+    usesLegendary,
+    damagePerAttack: turnDamage / attacks,
+    proficiency: proficiencyForCr(state.cr),
+    hit: standardHit + Math.round(finite(adjust.hit, 0)),
+    dc: standardHit + 8 + Math.round(finite(adjust.dc, 0)),
+    legres: state.grade === 'boss' && state.cr >= 1 ? row.legres : 0,
   };
 }

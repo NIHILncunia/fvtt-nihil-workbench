@@ -6,14 +6,14 @@ import {
   TEMPERAMENTS,
   computeQuickClone,
   crLabel,
-  gradeBand,
+  abilityModifier,
   crRow,
-  nextCr,
   parseCr,
+  proficiencyForCr,
   rollInteger,
 } from './quick-clone-rules.mjs';
 import { readQuickCloneRules } from './quick-clone-settings.mjs';
-import { applyDamageScaling, attackDamageEntries, planDamageScaling } from './quick-clone-damage.mjs';
+import { applyDamageScaling, attackDamageEntries, checkItemUpdates, planDamageScaling } from './quick-clone-damage.mjs';
 import {
   QUICK_CLONE_PRESETS,
   existingItemNames,
@@ -34,7 +34,7 @@ const ADJUST_FIELDS = Object.freeze([
   { key: 'damage', label: '피해/라운드' },
   { key: 'dc', label: 'DC' },
 ]);
-const ATTACK_BONUS_KEYS = Object.freeze(['mwak', 'rwak', 'msak', 'rsak']);
+const SPELL_ATTACK_KEYS = Object.freeze(['msak', 'rsak']);
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -86,40 +86,24 @@ export function quickCloneStateFromActor(actor) {
     abilities: Object.fromEntries(ABILITY_KEYS.map((key) => [key, Number(system.abilities?.[key]?.value ?? 10)])),
     attacks: null,
     hpRoll: null,
-    damageRoll: null,
+    legendary: Number(system.resources?.legact?.max) > 0,
     adjust: { hp: 0, ac: 0, hit: 0, damage: 0, dc: 0 },
   };
 }
 
-/** CR·등급이 정해지면 체력과 피해를 등급 구간에서 다시 굴린다. */
+/** 일반 등급 체력 범위에서 다시 굴린다. 등급 배수는 굴린 값에 적용한다. */
 export function rerollQuickClone(
   state,
   rules,
-  { hp = true, damage = true, random = Math.random } = {},
+  { random = Math.random } = {},
 ) {
   const row = crRow(rules, state.cr);
-  const next = { ...state };
-  if (hp) {
-    const band = gradeBand(row.hpMin, row.hpMax, rules, state.grade);
-    next.hpRoll = rollInteger(band.min, band.max, random);
-  }
-  if (damage) {
-    const band = gradeBand(row.dmgMin, row.dmgMax, rules, state.grade);
-    next.damageRoll = rollInteger(band.min, band.max, random);
-  }
-  return next;
+  return { ...state, hpRoll: rollInteger(row.hpMin, row.hpMax, random) };
 }
 
-function addBonus(
-  existing,
-  amount,
-) {
-  const value = Math.round(Number(amount) || 0);
-  const formula = String(existing ?? '').trim();
-  if (!value) return formula;
-  const term = value > 0 ? `${value}` : `- ${Math.abs(value)}`;
-  if (!formula) return value > 0 ? `+${value}` : `-${Math.abs(value)}`;
-  return value > 0 ? `${formula} + ${term}` : `${formula} ${term}`;
+function signedBonus(value) {
+  if (!value) return '';
+  return value > 0 ? `+${value}` : String(value);
 }
 
 /**
@@ -137,12 +121,14 @@ export function buildQuickCloneOverrides(
   const typeData = typeof type === 'object' && type ? { ...type } : {};
   if (state.type) typeData.value = state.type;
   const bonuses = {};
-  for (const key of ATTACK_BONUS_KEYS) {
-    const attack = addBonus(system.bonuses?.[key]?.attack, state.adjust?.hit);
-    if (attack !== String(system.bonuses?.[key]?.attack ?? '').trim()) bonuses[key] = { attack };
+  // 주문 공격과 주문 DC는 새 주문시전 능력치에서 기준값까지 모자라거나 넘는 만큼을 보너스로 넣는다.
+  const spellcasting = system.attributes?.spellcasting;
+  if (spellcasting && state.abilities?.[spellcasting] !== undefined) {
+    const natural = proficiencyForCr(state.cr) + abilityModifier(state.abilities[spellcasting]);
+    for (const key of SPELL_ATTACK_KEYS) bonuses[key] = { attack: signedBonus(computed.hit - natural) };
+    bonuses.spell = { dc: signedBonus(computed.dc - 8 - natural) };
   }
-  const dc = addBonus(system.bonuses?.spell?.dc, state.adjust?.dc);
-  if (dc !== String(system.bonuses?.spell?.dc ?? '').trim()) bonuses.spell = { dc };
+  const legres = Math.max(Number(system.resources?.legres?.max) || 0, computed.legres);
   const name = String(state.name ?? '').trim() || `${original.name ?? actor?.name ?? ''} (복제)`;
   const overrides = {
     name,
@@ -154,6 +140,7 @@ export function buildQuickCloneOverrides(
         hp: { value: computed.hp, max: computed.hp, formula: computed.hpFormula.formula },
         ac: { calc: 'flat', flat: computed.ac },
       },
+      ...(legres ? { resources: { legres: { max: legres } } } : {}),
       ...(Object.keys(bonuses).length ? { bonuses } : {}),
     },
     flags: {
@@ -164,11 +151,12 @@ export function buildQuickCloneOverrides(
           grade: state.grade,
           temperament: state.temperament,
           hpRoll: state.hpRoll,
-          damageRoll: state.damageRoll,
           adjust: { ...state.adjust },
           hp: computed.hp,
           hpFormula: computed.hpFormula.formula,
           ac: computed.ac,
+          hit: computed.hit,
+          dc: computed.dc,
           damage: computed.damage,
           attacks: computed.attacks,
         },
@@ -245,20 +233,19 @@ function dialogContent(
       <div class="ncm-quick-clone__grid ncm-quick-clone__grid--six">${abilities}</div>
     </section>
     <section class="ncm-workbench__card">
-      <h3>자동 계산 <span>자동 값 → 등급·성향 → 직접 보정</span></h3>
+      <h3>자동 계산 <span>몬스터 클래스와 같은 기준 → 등급·성향 → 직접 보정</span></h3>
       <div class="ncm-quick-clone__preview">
         <div><strong>체력</strong><span data-preview="hp"></span>
           <button type="button" data-quick-clone="reroll-hp"><i class="fa-solid fa-dice" aria-hidden="true"></i> 다시 굴리기</button></div>
         <div><strong>AC</strong><span data-preview="ac"></span></div>
         <div><strong>공격 수</strong><span><input name="attacks" type="number" min="1" max="10" step="1"></span></div>
-        <div><strong>피해/라운드</strong><span data-preview="damage"></span>
-          <button type="button" data-quick-clone="reroll-damage"><i class="fa-solid fa-dice" aria-hidden="true"></i> 다시 굴리기</button></div>
+        <div><strong>피해/라운드</strong><span data-preview="damage"></span></div>
         <div><strong>숙련 보너스</strong><span data-preview="proficiency"></span></div>
         <div><strong>명중·DC</strong><span data-preview="check"></span></div>
       </div>
     </section>
     <section class="ncm-workbench__card">
-      <h3>무기 피해 맞춤 <span>공격 1회 목표 = 피해/라운드 ÷ 공격 수, 주사위 종류는 두고 개수만 바꿉니다</span></h3>
+      <h3>무기 피해 맞춤 <span>공격 1회 목표 = 자기 턴 피해 ÷ 공격 수, 주사위 종류는 두고 개수만 바꿉니다</span></h3>
       ${attackRows(attacks)}
     </section>
     <section class="ncm-workbench__card">
@@ -328,11 +315,14 @@ function renderPreview(
     const element = root.querySelector(`[data-preview="${key}"]`);
     if (element) element.textContent = text;
   };
-  set('hp', `${computed.hp} (${computed.hpFormula.formula}) · 굴림 ${state.hpRoll} [${computed.hpBand.min}–${computed.hpBand.max}] ×${temperament.hp}${adjustText(state.adjust.hp)}`);
-  set('ac', `${computed.ac} · 기준 ${computed.row.ac}${adjustText(state.adjust.ac)}`);
-  set('damage', `${computed.damage} · 공격 1회 ${computed.damagePerAttack.toFixed(1)} · 굴림 ${state.damageRoll} [${computed.damageBand.min}–${computed.damageBand.max}] ×${temperament.damage}${adjustText(state.adjust.damage)}`);
+  const { row } = computed;
+  const roll = state.hpRoll === null ? '' : ` · 굴림 ${state.hpRoll} [${row.hpMin}–${row.hpMax}]`;
+  set('hp', `${computed.hp} (${computed.hpFormula.formula}) · 기준 ${computed.gradedHp}${roll} ×${temperament.hp}${adjustText(state.adjust.hp)}`);
+  set('ac', `${computed.ac} · 기준 ${row.ac}${adjustText(state.adjust.ac)}`);
+  const turn = computed.usesLegendary ? ` · 자기 턴 ${Math.round(computed.turnDamage)}, 나머지는 전설 행동` : '';
+  set('damage', `${computed.damage}${turn} · 공격 1회 ${computed.damagePerAttack.toFixed(1)} · 기준 ${computed.gradedDamage} ×${temperament.damage}${adjustText(state.adjust.damage)}`);
   set('proficiency', `+${computed.proficiency}`);
-  set('check', `명중 ${signedText(computed.hit)} (기준 ${signedText(computed.row.hit)}) · DC ${computed.dc} (기준 ${computed.row.dc})`);
+  set('check', `명중 ${signedText(computed.hit)}${adjustText(state.adjust.hit)} · DC ${computed.dc}${adjustText(state.adjust.dc)}`);
   for (const plan of planDamageScaling(context.attacks, { abilities: state.abilities, target: computed.damagePerAttack })) {
     const element = root.querySelector(`[data-attack-preview="${plan.key}"]`);
     if (!element) continue;
@@ -342,8 +332,8 @@ function renderPreview(
   }
   const hint = root.querySelector('[data-hint="grade"]');
   if (hint) {
-    hint.textContent = state.grade === 'boss'
-      ? `보스는 원래 CR(${crLabel(state.originalCr)})보다 1~2 높은 CR로 만듭니다. 보스다움은 전설 행동·전설 저항으로 냅니다.`
+    hint.textContent = computed.legres
+      ? `보스는 같은 CR에서 체력·피해·명중이 오르고 전설 저항 ${computed.legres}회를 얻습니다. CR은 올리지 않아도 됩니다.`
       : '';
   }
 }
@@ -354,27 +344,14 @@ function wireDialog(
 ) {
   const root = dialog.element;
   const attacksInput = root.querySelector('[name="attacks"]');
-  const crInput = root.querySelector('[name="cr"]');
-  let rolledFor = null;
-  const update = (event) => {
-    const name = event?.target?.name;
-    // 보스를 고르면 원래 CR보다 1 높은 CR을 제안하고, 보스를 풀면 원래 CR로 돌린다(CR을 손대지 않았을 때만).
-    if (event?.type === 'change' && name === 'grade' && crInput) {
-      const original = context.state.originalCr;
-      const current = parseCr(crInput.value);
-      if (event.target.value === 'boss' && current === original) crInput.value = String(nextCr(original));
-      else if (event.target.value !== 'boss' && current === nextCr(original)) crInput.value = String(original);
-    }
+  let shownCr = null;
+  const update = () => {
     context.state = readState(root, context.state);
-    const key = `${context.state.cr}|${context.state.grade}`;
-    if (rolledFor !== key) {
-      // CR이 바뀌면 공격 수를 기준표 값으로 되돌린다.
-      if (attacksInput && (!rolledFor || !rolledFor.startsWith(`${context.state.cr}|`))) {
-        attacksInput.value = String(crRow(context.rules, context.state.cr).attacks);
-        context.state = readState(root, context.state);
-      }
-      if (rolledFor) context.state = rerollQuickClone(context.state, context.rules);
-      rolledFor = key;
+    if (shownCr !== context.state.cr) {
+      // CR이 바뀌면 공격 수를 기준표 값으로 되돌리고, 앞 CR에서 굴린 체력을 버린다.
+      if (attacksInput) attacksInput.value = String(crRow(context.rules, context.state.cr).attacks);
+      context.state = { ...readState(root, context.state), hpRoll: null };
+      shownCr = context.state.cr;
     }
     context.computed = computeQuickClone(context.state, context.rules);
     renderPreview(root, context);
@@ -395,10 +372,8 @@ function wireDialog(
       renderAdditions(root, context);
       return;
     }
-    context.state = rerollQuickClone(context.state, context.rules, {
-      hp: action === 'reroll-hp',
-      damage: action === 'reroll-damage',
-    });
+    if (action !== 'reroll-hp') return;
+    context.state = rerollQuickClone(context.state, context.rules);
     update();
   });
   const drop = root.querySelector('[data-drop]');
@@ -534,6 +509,8 @@ export async function createQuickClone(
       { target: computed.damagePerAttack, enabledKeys },
     );
   }
+  const checks = checkItemUpdates(clone, computed);
+  if (checks.length) await clone.updateEmbeddedDocuments('Item', checks);
   return clone;
 }
 
@@ -563,7 +540,7 @@ export async function openQuickClone(
     additions: [],
     rules,
     attacks,
-    state: { ...rerollQuickClone(quickCloneStateFromActor(actor), rules), attackKeys: attacks.map((attack) => attack.key) },
+    state: { ...quickCloneStateFromActor(actor), attackKeys: attacks.map((attack) => attack.key) },
     computed: null,
   };
   const dialog = new foundry.applications.api.DialogV2({

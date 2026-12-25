@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import test from 'node:test';
 import {
   computeQuickClone,
   crRow,
   defaultQuickCloneRules,
-  gradeBand,
+  gradeHp,
   hitPointFormula,
-  nextCr,
   normalizeQuickCloneRules,
   parseCr,
   proficiencyForCr,
@@ -20,16 +20,46 @@ import { rulesConfigContent, rulesFromForm } from '../scripts/workbench/quick-cl
 
 const rules = defaultQuickCloneRules();
 
-function sequence(...values) {
-  let index = 0;
-  return () => values[index++ % values.length];
-}
+const COMBAT_STANDARD_URL = new URL(
+  '../../../nihil/NCOC/app/ncoc-rule-data/luxterra-guide/scripts/npc-growth/combat-standard.js',
+  import.meta.url,
+);
 
-test('grade bands split the CR range into thirds (CR 5 HP 84–105)', () => {
+test('grades follow the monster class standard (CR 5: 94 / 146 / 203)', () => {
   const row = crRow(rules, 5);
-  assert.deepEqual(gradeBand(row.hpMin, row.hpMax, rules, 'normal'), { min: 84, max: 91 });
-  assert.deepEqual(gradeBand(row.hpMin, row.hpMax, rules, 'elite'), { min: 91, max: 98 });
-  assert.deepEqual(gradeBand(row.hpMin, row.hpMax, rules, 'boss'), { min: 98, max: 105 });
+  assert.deepEqual(['normal', 'elite', 'boss'].map((grade) => gradeHp(row.hp, rules, grade)), [94, 146, 203]);
+  const at = (grade, extra = {}) => computeQuickClone({ cr: 5, grade, temperament: 'balanced', size: 'med', abilities: { con: 10 }, ...extra }, rules);
+  assert.deepEqual(['normal', 'elite', 'boss'].map((grade) => [at(grade).damage, at(grade).hit, at(grade).dc, at(grade).legres]), [
+    [37, 7, 15, 0],
+    [56, 8, 16, 0],
+    [65, 9, 17, 1],
+  ]);
+  // 전설 행동이 있는 보스만 자기 턴 몫을 1.25배로 줄인다.
+  assert.equal(at('boss').turnDamage, 65);
+  assert.ok(Math.abs(at('boss', { legendary: true }).turnDamage - 37 * 1.25) < 0.5);
+  assert.equal(at('elite', { legendary: true }).turnDamage, 56);
+  assert.equal(at('normal', { attacks: null }).damagePerAttack, 37 / 2);
+  assert.equal(at('boss', { legendary: true, cr: 0.5 }).turnDamage, 18);
+});
+
+test('every CR matches the NCOC Rule Data class table', { skip: !existsSync(COMBAT_STANDARD_URL) }, async () => {
+  const { COMBAT_STANDARD } = await import(COMBAT_STANDARD_URL);
+  const entries = Object.entries(COMBAT_STANDARD.rows);
+  assert.equal(entries.length, rules.table.length - 1);
+  for (const [key, standard] of entries) {
+    const cr = Number(key);
+    const row = rules.table.find((entry) => entry.cr === cr);
+    assert.deepEqual([row.hpMin, row.hpMax], standard.range, `CR ${key} 체력 범위`);
+    for (const grade of ['normal', 'elite', 'boss']) {
+      const computed = computeQuickClone({ cr, grade, temperament: 'balanced', size: 'med', abilities: { con: 10 } }, rules);
+      assert.deepEqual(
+        [computed.hp, computed.damage, computed.hit, computed.dc],
+        [standard.hp[grade], standard.damage[grade], standard.attack[grade], standard.dc[grade]],
+        `CR ${key} ${grade}`,
+      );
+      if (grade === 'boss' && cr >= 1) assert.equal(computed.legres, standard.legendaryResistance, `CR ${key} 전설 저항`);
+    }
+  }
 });
 
 test('HP formula is reverse-built from size hit die and Con modifier', () => {
@@ -40,7 +70,7 @@ test('HP formula is reverse-built from size hit die and Con modifier', () => {
   assert.ok(Math.abs(big.average - 330) <= 10, big.formula);
 });
 
-test('rolled HP stays in the grade band and temperament multiplies it before the direct adjustment', () => {
+test('rerolled HP stays in the class range, then grade, temperament and direct adjustment apply', () => {
   const actor = {
     name: '고블린',
     _source: {
@@ -49,6 +79,7 @@ test('rolled HP stays in the grade band and temperament multiplies it before the
         details: { cr: 5, type: { value: 'humanoid', subtype: 'goblinoid' } },
         traits: { size: 'med' },
         abilities: { str: { value: 14 }, dex: { value: 16 }, con: { value: 12 }, int: { value: 10 }, wis: { value: 12 }, cha: { value: 8 } },
+        attributes: { spellcasting: 'wis' },
       },
       prototypeToken: { name: '고블린', width: 1, height: 1 },
     },
@@ -58,19 +89,20 @@ test('rolled HP stays in the grade band and temperament multiplies it before the
   assert.equal(base.type, 'humanoid');
   assert.equal(base.abilities.dex, 16);
 
+  assert.equal(base.hpRoll, null);
   for (const value of [0, 0.5, 0.999]) {
-    const elite = rerollQuickClone({ ...base, grade: 'elite' }, rules, { random: () => value });
-    assert.ok(elite.hpRoll >= 91 && elite.hpRoll <= 98, String(elite.hpRoll));
+    const rolled = rerollQuickClone(base, rules, { random: () => value });
+    assert.ok(rolled.hpRoll >= 90 && rolled.hpRoll <= 111, String(rolled.hpRoll));
   }
 
-  const state = rerollQuickClone({ ...base, grade: 'boss', temperament: 'tank' }, rules, { random: sequence(0, 0) });
-  assert.equal(state.hpRoll, 98);
+  const state = rerollQuickClone({ ...base, grade: 'boss', temperament: 'tank' }, rules, { random: () => 0 });
+  assert.equal(state.hpRoll, 90);
   const computed = computeQuickClone({ ...state, attacks: 2, adjust: { hp: 5, ac: -1, hit: 1, damage: 0, dc: 2 } }, rules);
-  assert.equal(computed.hp, Math.round(98 * 1.15) + 5);
+  assert.equal(computed.hp, Math.round((90 * 2 + 15) * 1.15) + 5);
   assert.equal(computed.ac, 14);
   assert.equal(computed.proficiency, 3);
-  assert.equal(computed.hit, 3 + 3 + 1);
-  assert.equal(computed.dc, 8 + 3 + 1 + 2);
+  assert.equal(computed.hit, 9 + 1);
+  assert.equal(computed.dc, 17 + 2);
 
   const overrides = buildQuickCloneOverrides(actor, { ...state, name: '고블린 두목', adjust: { hp: 5, ac: -1, hit: 1, damage: 0, dc: 2 }, size: 'lg' }, computed);
   assert.equal(overrides.name, '고블린 두목');
@@ -78,28 +110,49 @@ test('rolled HP stays in the grade band and temperament multiplies it before the
   assert.deepEqual(overrides.system.details.type, { value: 'humanoid', subtype: 'goblinoid' });
   assert.deepEqual(overrides.system.attributes.hp, { value: computed.hp, max: computed.hp, formula: computed.hpFormula.formula });
   assert.deepEqual(overrides.system.attributes.ac, { calc: 'flat', flat: 14 });
-  assert.equal(overrides.system.bonuses.mwak.attack, '+1');
-  assert.equal(overrides.system.bonuses.spell.dc, '+2');
+  // 지혜 12(+1), 숙련 +3이면 주문 공격 +4·DC 12다. 기준 +10·DC 19까지 보너스로 채운다.
+  assert.equal(overrides.system.bonuses.msak.attack, '+6');
+  assert.equal(overrides.system.bonuses.spell.dc, '+7');
+  assert.equal(overrides.system.bonuses.mwak, undefined);
+  assert.deepEqual(overrides.system.resources, { legres: { max: 1 } });
   assert.equal(overrides.prototypeToken.name, '고블린 두목');
   assert.equal(overrides.flags['nihil-compendium-module'].quickClone.grade, 'boss');
 });
 
-test('no direct adjustment leaves the bonuses alone', () => {
+test('attack and save activities take the standard hit and DC; equipment and spells stay', async () => {
+  const { checkItemUpdates } = await import('../scripts/workbench/quick-clone-damage.mjs');
+  const item = (id, type, activities) => ({ id, type, system: { activities } });
+  const updates = checkItemUpdates({
+    items: [
+      item('sword', 'weapon', [{ id: 'a', type: 'attack' }]),
+      item('breath', 'feat', [{ id: 's', type: 'save' }, { id: 'u', type: 'utility' }]),
+      item('magic', 'feat', [
+        { id: 'c', type: 'cast', spell: { challenge: { override: true } } },
+        { id: 'd', type: 'cast', spell: { challenge: { override: false } } },
+      ]),
+      item('potion', 'consumable', [{ id: 'p', type: 'save' }]),
+      item('bolt', 'spell', [{ id: 'f', type: 'attack' }]),
+    ],
+  }, { hit: 7, dc: 15 });
+  assert.deepEqual(updates, [
+    { _id: 'sword', 'system.activities.a.attack.flat': true, 'system.activities.a.attack.bonus': '7' },
+    { _id: 'breath', 'system.activities.s.save.dc.calculation': '', 'system.activities.s.save.dc.formula': '15' },
+    { _id: 'magic', 'system.activities.c.spell.challenge.attack': 7, 'system.activities.c.spell.challenge.save': 15 },
+  ]);
+});
+
+test('actors without spellcasting keep their bonuses', () => {
   const actor = { name: 'A', _source: { name: 'A', system: { details: { cr: 1 }, bonuses: { mwak: { attack: '1' } } } } };
-  const state = rerollQuickClone(quickCloneStateFromActor(actor), rules, { random: () => 0 });
+  const state = quickCloneStateFromActor(actor);
   const overrides = buildQuickCloneOverrides(actor, state, computeQuickClone(state, rules));
   assert.equal(overrides.system.bonuses, undefined);
-  const adjusted = { ...state, adjust: { ...state.adjust, hit: -2 } };
-  assert.equal(buildQuickCloneOverrides(actor, adjusted, computeQuickClone(adjusted, rules)).system.bonuses.mwak.attack, '1 - 2');
+  assert.equal(overrides.system.resources, undefined);
 });
 
 test('CR helpers', () => {
   assert.equal(parseCr('1/4'), 0.25);
   assert.equal(parseCr('7'), 7);
   assert.equal(parseCr('x'), null);
-  assert.equal(nextCr(0.5), 1);
-  assert.equal(nextCr(0.125), 0.25);
-  assert.equal(nextCr(30), 30);
   assert.equal(proficiencyForCr(0.25), 2);
   assert.equal(proficiencyForCr(17), 6);
 });
@@ -107,17 +160,20 @@ test('CR helpers', () => {
 test('stored settings override defaults and blank settings fall back to defaults', () => {
   assert.deepEqual(normalizeQuickCloneRules({}), rules);
   assert.deepEqual(normalizeQuickCloneRules(null), rules);
+  // 이전 형식(등급 구간을 굴리던 표)으로 저장한 값은 쓰지 않는다.
+  assert.deepEqual(normalizeQuickCloneRules({ table: [{ cr: 5, ac: 30 }], grades: { boss: { from: 90, to: 80 } } }), rules);
   const custom = normalizeQuickCloneRules({
+    version: 2,
     table: [{ cr: 5, hpMin: 200, hpMax: 100, ac: 18 }],
-    grades: { boss: { from: 90, to: 80 } },
+    grades: { boss: { hpMul: 3 } },
     temperaments: { power: { hp: 0.5 } },
   });
   const row = crRow(custom, 5);
   assert.equal(row.hpMin, 100);
   assert.equal(row.hpMax, 200);
   assert.equal(row.ac, 18);
-  assert.equal(row.dmgMin, 22);
-  assert.deepEqual(custom.grades.boss, { from: 80, to: 90 });
+  assert.equal(row.damage, 37);
+  assert.deepEqual(custom.grades.boss, { hpMul: 3, hpAdd: 15, damage: 1.75, turn: 1.25, hit: 2 });
   assert.deepEqual(custom.temperaments.power, { hp: 0.5, damage: 1.15 });
 });
 
@@ -131,8 +187,9 @@ test('settings form round-trips every rule value', () => {
   const parsed = rulesFromForm(values);
   assert.equal(crRow(parsed, 5).hpMin, 90);
   assert.equal(parsed.temperaments.tank.hp, 1.3);
-  assert.equal(crRow(parsed, 20).hpMax, 336);
-  assert.ok(Math.abs(parsed.grades.elite.from - 100 / 3) < 0.1);
+  assert.equal(crRow(parsed, 20).hp, 333);
+  assert.deepEqual(parsed.grades, rules.grades);
+  assert.equal(parsed.version, 2);
 });
 
 test('damage scaling keeps the die type and changes only the dice count', async () => {
