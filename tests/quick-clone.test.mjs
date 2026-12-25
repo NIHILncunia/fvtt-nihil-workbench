@@ -149,6 +149,68 @@ test('actors without spellcasting keep their bonuses', () => {
   assert.equal(overrides.system.resources, undefined);
 });
 
+test('raising CR never lowers HP, AC, hit, DC or attack damage below the original', async () => {
+  const { checkItemUpdates, planDamageScaling } = await import('../scripts/workbench/quick-clone-damage.mjs');
+  const actor = {
+    name: '강한 원본',
+    system: { attributes: { ac: { value: 19 } } },
+    _source: {
+      name: '강한 원본',
+      system: {
+        details: { cr: 3 },
+        abilities: { cha: { value: 20 } },
+        attributes: { hp: { max: 150 }, spellcasting: 'cha' },
+        bonuses: { rsak: { attack: '+2' }, spell: { dc: '3' } },
+      },
+    },
+    items: [{
+      id: 'sword',
+      type: 'weapon',
+      system: { activities: [
+        { id: 'a', type: 'attack', labels: { toHit: '+ 11' } },
+        { id: 's', type: 'save', save: { dc: { value: 18 } } },
+      ] },
+    }],
+  };
+  const base = quickCloneStateFromActor(actor);
+  assert.deepEqual(base.original, { hp: 150, ac: 19 });
+  const entry = { key: 'sword:base', average: 40, mod: 4, ability: 'str', main: { number: 8, denomination: 8, includesMod: true } };
+  const run = (change) => {
+    const state = { ...base, ...change };
+    const computed = computeQuickClone(state, rules);
+    const [update] = checkItemUpdates(actor, computed, actor);
+    const [plan] = planDamageScaling([entry], { target: computed.damagePerAttack, raises: computed.raises, adjust: computed.damageAdjustPerAttack });
+    const { bonuses } = buildQuickCloneOverrides(actor, state, computed).system;
+    const natural = proficiencyForCr(state.cr) + 5;
+    return {
+      hp: computed.hp,
+      ac: computed.ac,
+      hit: Number(update['system.activities.a.attack.bonus']),
+      dc: Number(update['system.activities.s.save.dc.formula']),
+      dice: plan.number,
+      spellHit: natural + Number(bonuses.rsak.attack),
+      spellDc: 8 + natural + Number(bonuses.spell.dc),
+    };
+  };
+  const original = { hp: 150, ac: 19, hit: 11, dc: 18, dice: 8, spellHit: 9, spellDc: 18 };
+  for (const row of rules.table.filter(({ cr }) => cr > 3)) {
+    for (const grade of ['normal', 'elite', 'boss']) {
+      for (const temperament of ['power', 'balanced', 'tank']) {
+        const result = run({ cr: row.cr, grade, temperament });
+        for (const [key, value] of Object.entries(original)) assert.ok(result[key] >= value, `CR ${row.cr} ${grade} ${temperament} ${key}: ${result[key]}`);
+      }
+    }
+  }
+  assert.deepEqual(run({ cr: 4 }), original);
+  assert.equal(run({ cr: 3, grade: 'elite' }).hp, 150);
+  // 내리거나 같은 CR·일반 등급이면 기준값을 쓴다.
+  assert.equal(run({ cr: 2 }).hp, 45);
+  assert.equal(run({ cr: 3 }).ac, 14);
+  // 직접 보정은 원본을 지킨 뒤에 더한다.
+  const lowered = run({ cr: 4, adjust: { hp: -10, ac: -1, hit: -2, damage: 0, dc: -3 } });
+  assert.deepEqual([lowered.hp, lowered.ac, lowered.hit, lowered.dc], [140, 18, 9, 15]);
+});
+
 test('CR helpers', () => {
   assert.equal(parseCr('1/4'), 0.25);
   assert.equal(parseCr('7'), 7);

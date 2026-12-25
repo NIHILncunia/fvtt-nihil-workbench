@@ -260,6 +260,23 @@ export function scaleDiceCount(
   return { number: count, average: otherAverage + count * dieAverage };
 }
 
+/** 원본보다 강하게 만드는 복제인지 본다. CR을 올리거나, 같은 CR에서 등급을 올리면 그렇다. */
+export function raisesQuickClone(state) {
+  const { cr, originalCr } = state;
+  if (!Number.isFinite(originalCr) || !Number.isFinite(cr)) return false;
+  return cr > originalCr || (cr === originalCr && (state.grade ?? 'normal') !== 'normal');
+}
+
+/** 올리는 복제에서는 원본 값 아래로 내려가지 않게 하고, 직접 보정은 그 뒤에 더한다. */
+export function floorAtOriginal(
+  value,
+  original,
+  { raises, adjust = 0 },
+) {
+  if (!raises || !Number.isFinite(original)) return value;
+  return Math.max(value, original + Math.round(finite(adjust, 0)));
+}
+
 /** 창의 입력 상태로 자동 값과 최종 값을 한 번에 계산한다(미리 보기와 적용이 같은 계산을 쓴다). */
 export function computeQuickClone(
   state,
@@ -271,31 +288,42 @@ export function computeQuickClone(
   const adjust = state.adjust ?? {};
   // hpRoll은 「다시 굴리기」로 일반 등급 범위에서 굴린 값이다. 굴리지 않았으면 기준 체력을 쓴다.
   const gradedHp = gradeHp(state.hpRoll ?? row.hp, rules, state.grade);
-  const hp = finalValue(gradedHp, temperament.hp, adjust.hp);
+  const raises = raisesQuickClone(state);
+  const standardHp = finalValue(gradedHp, temperament.hp, adjust.hp);
+  const hp = Math.max(1, floorAtOriginal(standardHp, state.original?.hp, { raises, adjust: adjust.hp }));
+  const standardAc = Math.max(1, row.ac + Math.round(finite(adjust.ac, 0)));
+  const ac = Math.max(1, floorAtOriginal(standardAc, state.original?.ac, { raises, adjust: adjust.ac }));
   const gradedDamage = Math.round(row.damage * grade.damage);
   const damage = finalValue(gradedDamage, temperament.damage, adjust.damage);
   // 클래스와 같이 CR 1 이상 보스의 전설 행동 몫은 자기 턴 피해에서 뺀다. 전설 행동이 없는 몬스터는 전부 자기 턴에 쓴다.
   const usesLegendary = Boolean(state.legendary) && state.cr >= 1 && grade.turn < grade.damage;
-  const turnDamage = usesLegendary ? damage * (grade.turn / grade.damage) : damage;
+  const turnShare = usesLegendary ? grade.turn / grade.damage : 1;
+  const turnDamage = damage * turnShare;
   const conMod = abilityModifier(state.abilities?.con);
   const die = hitDieForSize(state.size);
   const attacks = Math.max(1, Math.round(finite(state.attacks ?? row.attacks, row.attacks)));
   const standardHit = Math.round(row.hit + grade.hit);
   return {
     row,
+    raises,
+    keepsHp: hp > standardHp,
+    keepsAc: ac > standardAc,
     gradedHp,
     gradedDamage,
     hp,
     hpFormula: hitPointFormula(hp, die, conMod),
-    ac: Math.max(1, row.ac + Math.round(finite(adjust.ac, 0))),
+    ac,
     attacks,
     damage,
     turnDamage,
     usesLegendary,
     damagePerAttack: turnDamage / attacks,
+    damageAdjustPerAttack: Math.round(finite(adjust.damage, 0)) * turnShare / attacks,
     proficiency: proficiencyForCr(state.cr),
     hit: standardHit + Math.round(finite(adjust.hit, 0)),
+    hitAdjust: Math.round(finite(adjust.hit, 0)),
     dc: standardHit + 8 + Math.round(finite(adjust.dc, 0)),
+    dcAdjust: Math.round(finite(adjust.dc, 0)),
     legres: state.grade === 'boss' && state.cr >= 1 ? row.legres : 0,
   };
 }

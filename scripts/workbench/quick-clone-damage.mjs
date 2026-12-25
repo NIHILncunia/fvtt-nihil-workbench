@@ -1,6 +1,6 @@
 // 몬스터 간이 복제 · 피해 맞춤(2026-12-09): 공격 1회 목표 피해에 맞춰 무기 주사위 개수만 바꾼다.
 // 주사위 종류는 그대로 둔다. 목표 = 피해/라운드 ÷ 공격 수.
-import { abilityModifier, averageFormula, scaleDiceCount } from './quick-clone-rules.mjs';
+import { abilityModifier, averageFormula, floorAtOriginal, scaleDiceCount } from './quick-clone-rules.mjs';
 
 function values(collection) {
   if (!collection) return [];
@@ -80,10 +80,13 @@ export function attackDamageEntries(actor) {
   return entries;
 }
 
-/** 새 능력치로 바뀌는 보정까지 넣어 공격 1회 목표에 맞춘 주사위 개수를 구한다. */
+/**
+ * 새 능력치로 바뀌는 보정까지 넣어 공격 1회 목표에 맞춘 주사위 개수를 구한다.
+ * raises면 keepKeys에 든 원본 공격(없으면 전부)은 원래 피해보다 낮추지 않는다. adjust는 공격 1회 몫의 직접 보정이다.
+ */
 export function planDamageScaling(
   entries,
-  { abilities = null, target },
+  { abilities = null, target, raises = false, adjust = 0, keepKeys = null },
 ) {
   return entries.map((entry) => {
     const newMod = entry.ability && abilities?.[entry.ability] !== undefined
@@ -92,10 +95,12 @@ export function planDamageScaling(
     const current = entry.average + (entry.main.includesMod ? newMod - entry.mod : 0);
     const dieAverage = (entry.main.denomination + 1) / 2;
     const other = current - entry.main.number * dieAverage;
-    const scaled = scaleDiceCount(entry.main, target, other);
+    const keeps = raises && (!keepKeys || keepKeys.has(entry.key)) && current + adjust > target;
+    const scaled = scaleDiceCount(entry.main, keeps ? current + adjust : target, other);
     return {
       ...entry,
       current,
+      keeps,
       number: scaled.number,
       projected: scaled.average,
       dice: `${scaled.number}d${entry.main.denomination}`,
@@ -134,22 +139,62 @@ export function damageItemUpdates(
  */
 export async function applyDamageScaling(
   clone,
-  { target, enabledKeys },
+  { target, enabledKeys, raises = false, adjust = 0, keepKeys = null },
 ) {
   const entries = attackDamageEntries(clone).filter((entry) => enabledKeys.has(entry.key));
-  const plans = planDamageScaling(entries, { target });
+  const plans = planDamageScaling(entries, { target, raises, adjust, keepKeys });
   const updates = damageItemUpdates(clone, plans);
   if (updates.length) await clone.updateEmbeddedDocuments('Item', updates);
   return plans;
 }
 
+/** 원본 활동의 명중과 DC. 읽을 수 없으면 null이다. */
+function originalChecks(
+  original,
+  itemId,
+  activityId,
+) {
+  const item = values(original?.items).find((entry) => entry.id === itemId);
+  const activity = values(item?.system?.activities).find((entry) => entry.id === activityId);
+  const number = (value) => {
+    const parsed = Number.parseInt(String(value ?? '').replace(/\s+/g, ''), 10);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  if (activity?.type === 'cast') {
+    return { hit: number(activity.spell?.challenge?.attack), dc: number(activity.spell?.challenge?.save) };
+  }
+  return { hit: number(activity?.labels?.toHit), dc: number(activity?.save?.dc?.value) };
+}
+
+/** 원본 명중·DC가 기준보다 높아 그대로 두는 활동 수(미리 보기용). */
+export function countKeptChecks(
+  actor,
+  computed,
+) {
+  if (!computed.raises) return 0;
+  let count = 0;
+  for (const item of values(actor?.items)) {
+    if (!['weapon', 'feat'].includes(item?.type)) continue;
+    for (const activity of values(item?.system?.activities)) {
+      const kept = originalChecks(actor, item.id, activity.id);
+      const checksHit = activity.type === 'attack' || (activity.type === 'cast' && activity.spell?.challenge?.override);
+      const checksDc = activity.type === 'save' || (activity.type === 'cast' && activity.spell?.challenge?.override);
+      if ((checksHit && kept.hit !== null && kept.hit + computed.hitAdjust > computed.hit)
+        || (checksDc && kept.dc !== null && kept.dc + computed.dcAdjust > computed.dc)) count += 1;
+    }
+  }
+  return count;
+}
+
 /**
  * 명중과 내성 DC를 기준값으로 고정한다. 몬스터 클래스와 같이 활동에 고정 수치를 넣는다.
+ * 올리는 복제(raises)에서는 활동마다 원본(original) 값보다 낮추지 않는다.
  * 무기와 몬스터 특성만 바꾼다. 주문은 액터의 주문 보너스로 맞추고, 물약 같은 장비의 DC는 그대로 둔다.
  */
 export function checkItemUpdates(
   actor,
-  { hit, dc },
+  { hit: standardHit, dc: standardDc, raises = false, hitAdjust = 0, dcAdjust = 0 },
+  original = null,
 ) {
   const updates = [];
   for (const item of values(actor?.items)) {
@@ -157,6 +202,9 @@ export function checkItemUpdates(
     const update = {};
     for (const activity of values(item?.system?.activities)) {
       const path = `system.activities.${activity.id}`;
+      const kept = raises ? originalChecks(original, item.id, activity.id) : {};
+      const hit = floorAtOriginal(standardHit, kept.hit, { raises, adjust: hitAdjust });
+      const dc = floorAtOriginal(standardDc, kept.dc, { raises, adjust: dcAdjust });
       if (activity.type === 'attack') {
         update[`${path}.attack.flat`] = true;
         update[`${path}.attack.bonus`] = String(hit);

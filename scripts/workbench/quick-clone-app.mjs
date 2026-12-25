@@ -8,12 +8,19 @@ import {
   crLabel,
   abilityModifier,
   crRow,
+  floorAtOriginal,
   parseCr,
   proficiencyForCr,
   rollInteger,
 } from './quick-clone-rules.mjs';
 import { readQuickCloneRules } from './quick-clone-settings.mjs';
-import { applyDamageScaling, attackDamageEntries, checkItemUpdates, planDamageScaling } from './quick-clone-damage.mjs';
+import {
+  applyDamageScaling,
+  attackDamageEntries,
+  checkItemUpdates,
+  countKeptChecks,
+  planDamageScaling,
+} from './quick-clone-damage.mjs';
 import {
   QUICK_CLONE_PRESETS,
   existingItemNames,
@@ -70,7 +77,11 @@ function source(actor) {
   return actor?._source ?? actor?.toObject?.() ?? actor ?? {};
 }
 
-/** 원본 NPC에서 창의 첫 상태를 만든다. */
+function positive(...candidates) {
+  return candidates.map(Number).find((number) => Number.isFinite(number) && number > 0) ?? null;
+}
+
+/** 원본 NPC에서 창의 첫 상태를 만든다. original은 올리는 복제에서 지킬 원본 체력과 AC다. */
 export function quickCloneStateFromActor(actor) {
   const system = source(actor).system ?? {};
   const cr = parseCr(system.details?.cr) ?? 0;
@@ -78,6 +89,10 @@ export function quickCloneStateFromActor(actor) {
   return {
     name: `${actor?.name ?? ''} (복제)`,
     originalCr: cr,
+    original: {
+      hp: positive(system.attributes?.hp?.max, actor?.system?.attributes?.hp?.max),
+      ac: positive(actor?.system?.attributes?.ac?.value, system.attributes?.ac?.flat),
+    },
     cr,
     grade: 'normal',
     temperament: 'balanced',
@@ -125,8 +140,23 @@ export function buildQuickCloneOverrides(
   const spellcasting = system.attributes?.spellcasting;
   if (spellcasting && state.abilities?.[spellcasting] !== undefined) {
     const natural = proficiencyForCr(state.cr) + abilityModifier(state.abilities[spellcasting]);
-    for (const key of SPELL_ATTACK_KEYS) bonuses[key] = { attack: signedBonus(computed.hit - natural) };
-    bonuses.spell = { dc: signedBonus(computed.dc - 8 - natural) };
+    const originalNatural = proficiencyForCr(state.originalCr)
+      + abilityModifier(system.abilities?.[spellcasting]?.value);
+    const originalBonus = (value) => Number(String(value ?? '').replace(/\s+/g, '')) || 0;
+    for (const key of SPELL_ATTACK_KEYS) {
+      const hit = floorAtOriginal(
+        computed.hit,
+        originalNatural + originalBonus(system.bonuses?.[key]?.attack),
+        { raises: computed.raises, adjust: computed.hitAdjust },
+      );
+      bonuses[key] = { attack: signedBonus(hit - natural) };
+    }
+    const dc = floorAtOriginal(
+      computed.dc,
+      8 + originalNatural + originalBonus(system.bonuses?.spell?.dc),
+      { raises: computed.raises, adjust: computed.dcAdjust },
+    );
+    bonuses.spell = { dc: signedBonus(dc - 8 - natural) };
   }
   const legres = Math.max(Number(system.resources?.legres?.max) || 0, computed.legres);
   const name = String(state.name ?? '').trim() || `${original.name ?? actor?.name ?? ''} (복제)`;
@@ -305,6 +335,8 @@ function adjustText(value) {
   return value ? ` (보정 ${signedText(value)})` : '';
 }
 
+const KEEP_TEXT = ' · 원본 유지';
+
 function renderPreview(
   root,
   context,
@@ -317,18 +349,29 @@ function renderPreview(
   };
   const { row } = computed;
   const roll = state.hpRoll === null ? '' : ` · 굴림 ${state.hpRoll} [${row.hpMin}–${row.hpMax}]`;
-  set('hp', `${computed.hp} (${computed.hpFormula.formula}) · 기준 ${computed.gradedHp}${roll} ×${temperament.hp}${adjustText(state.adjust.hp)}`);
-  set('ac', `${computed.ac} · 기준 ${row.ac}${adjustText(state.adjust.ac)}`);
+  set('hp', `${computed.hp} (${computed.hpFormula.formula}) · 기준 ${computed.gradedHp}${roll} ×${temperament.hp}${adjustText(state.adjust.hp)}${computed.keepsHp ? KEEP_TEXT : ''}`);
+  set('ac', `${computed.ac} · 기준 ${row.ac}${adjustText(state.adjust.ac)}${computed.keepsAc ? KEEP_TEXT : ''}`);
   const turn = computed.usesLegendary ? ` · 자기 턴 ${Math.round(computed.turnDamage)}, 나머지는 전설 행동` : '';
   set('damage', `${computed.damage}${turn} · 공격 1회 ${computed.damagePerAttack.toFixed(1)} · 기준 ${computed.gradedDamage} ×${temperament.damage}${adjustText(state.adjust.damage)}`);
   set('proficiency', `+${computed.proficiency}`);
-  set('check', `명중 ${signedText(computed.hit)}${adjustText(state.adjust.hit)} · DC ${computed.dc}${adjustText(state.adjust.dc)}`);
-  for (const plan of planDamageScaling(context.attacks, { abilities: state.abilities, target: computed.damagePerAttack })) {
+  const keptChecks = countKeptChecks(context.actor, computed);
+  const keptText = keptChecks ? ` · 원본이 더 높은 ${keptChecks}개는 원본 유지` : '';
+  set('check', `명중 ${signedText(computed.hit)}${adjustText(state.adjust.hit)} · DC ${computed.dc}${adjustText(state.adjust.dc)}${keptText}`);
+  const plans = planDamageScaling(
+    context.attacks,
+    {
+      abilities: state.abilities,
+      target: computed.damagePerAttack,
+      raises: computed.raises,
+      adjust: computed.damageAdjustPerAttack,
+    },
+  );
+  for (const plan of plans) {
     const element = root.querySelector(`[data-attack-preview="${plan.key}"]`);
     if (!element) continue;
     element.textContent = state.scale?.[plan.key] === false
       ? '그대로'
-      : `${plan.fromDice} → ${plan.dice} · 평균 ${plan.current.toFixed(1)} → ${plan.projected.toFixed(1)}`;
+      : `${plan.fromDice} → ${plan.dice} · 평균 ${plan.current.toFixed(1)} → ${plan.projected.toFixed(1)}${plan.keeps ? KEEP_TEXT : ''}`;
   }
   const hint = root.querySelector('[data-hint="grade"]');
   if (hint) {
@@ -506,10 +549,16 @@ export async function createQuickClone(
   if (enabledKeys.size) {
     await applyDamageScaling(
       clone,
-      { target: computed.damagePerAttack, enabledKeys },
+      {
+        target: computed.damagePerAttack,
+        enabledKeys,
+        raises: computed.raises,
+        adjust: computed.damageAdjustPerAttack,
+        keepKeys: new Set(state.attackKeys ?? []),
+      },
     );
   }
-  const checks = checkItemUpdates(clone, computed);
+  const checks = checkItemUpdates(clone, computed, actor);
   if (checks.length) await clone.updateEmbeddedDocuments('Item', checks);
   return clone;
 }
