@@ -206,6 +206,14 @@
             {{#if (eq key "basic")}}
             <div class="ncm-workbench__grid-2">
               <label>이름<input type="text" name="actorName" value="{{../selected.name}}"></label>
+              {{#if ../selected.rulebookMonster}}
+              <label>토큰 프레임
+                <select data-token-frame disabled>
+                  <option value="">프레임 확인 중</option>
+                  {{#each ../selected.tokenFrames}}<option value="{{key}}">{{label}}</option>{{/each}}
+                </select>
+              </label>
+              {{/if}}
             </div>
             <div class="ncm-workbench__grid-2 ncm-actor-workbench__images">
               <div class="ncm-actor-workbench__image-field">

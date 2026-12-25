@@ -37,6 +37,7 @@ import { editEffect } from './effect-workbench-app.mjs';
 import { editOwnership } from './ownership-workbench-app.mjs';
 import { requireWriteResult } from './write-result.mjs';
 import { placedTokenImageChange, syncPlacedTokenImages } from './placed-tokens.mjs';
+import { bindTokenFrameSelect, isRulebookMonster, TOKEN_FRAMES } from './token-frames.mjs';
 import { lockWorkbenchControls } from './save-state.mjs';
 import { editDocument, editToken } from './document-workbench-app.mjs';
 import { createFolderInWorkbench, itemTypeChoices, openItemLibrary } from './item-library.mjs';
@@ -877,6 +878,8 @@ function getActorWorkbenchClass() {
         selected: selected ? {
           ...selected,
           typeLabel: typeLabel(selected.type),
+          rulebookMonster: isRulebookMonster(actor),
+          tokenFrames: TOKEN_FRAMES,
           spellDc: actor.system?.attributes?.spell?.dc,
           spellAttack: actor.system?.attributes?.spell?.attack,
           embeddedItems: buildEmbeddedItemBrowserModel(actor),
@@ -1100,6 +1103,17 @@ function getActorWorkbenchClass() {
         } catch (error) { globalThis.ui?.notifications?.error?.(error.message); }
       }
       );
+      bindTokenFrameSelect({
+        select: this.element?.querySelector?.('[data-token-frame]'),
+        control: editorFormControl(
+          this.form,
+          'tokenImg',
+        ),
+        actor: this.selectedActor,
+      }).catch((error) => console.error(
+        `${MODULE_ID} | 토큰 프레임 확인 실패`,
+        error,
+      ));
       for (const name of ['actorImg', 'tokenImg']) {
         const control = editorFormControl(
           this.form,
