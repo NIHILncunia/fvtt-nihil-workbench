@@ -67,6 +67,16 @@ function property(
   return undefined;
 }
 
+// token.actor나 token.delta를 읽으면 토큰 액터가 통째로 만들어진다. 장면 전체를 훑을 때는 저장된 값만 보고 고른다.
+export function tokenHasPendingNotice(token) {
+  if (token.actorLink) return false;
+  const own = token._source?.delta?.flags?.[MODULE_ID]?.resolve;
+  const base = globalThis.game.actors?.get?.(token.actorId)?.flags?.[MODULE_ID]?.resolve;
+  const notices = own?.notices ?? base?.notices ?? [];
+  const acknowledged = new Set(own?.notifiedIds ?? base?.notifiedIds ?? []);
+  return notices.some(notice => !acknowledged.has(notice.id));
+}
+
 export async function deliverNotice(actor) {
   if (!activeGM()) return;
   return serial(
@@ -380,7 +390,9 @@ export function registerResolve() {
       });
       for (const actor of globalThis.game.actors ?? []) await deliverNotice(actor);
       for (const scene of globalThis.game.scenes ?? []) {
-        for (const token of scene.tokens ?? []) if (token.actor && !token.actorLink) await deliverNotice(token.actor);
+        for (const token of scene.tokens ?? []) {
+          if (tokenHasPendingNotice(token) && token.actor) await deliverNotice(token.actor);
+        }
       }
     }
   );
