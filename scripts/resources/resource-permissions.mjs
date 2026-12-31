@@ -31,11 +31,46 @@ export function containsActorResourceChanges(changes) {
   });
 }
 
+/** 보낸 값이 지금 값과 모두 같은지 본다. 지우는 키(-=)나 지금 없는 키가 있으면 다르다. */
+function matchesCurrent(
+  sent,
+  current
+) {
+  if ( !sent || typeof sent !== "object" ) return sent === current;
+  if ( !current || typeof current !== "object" ) return false;
+  if ( Array.isArray(sent) && sent.length !== current.length ) return false;
+  return Object.entries(sent).every(([key, value]) => (
+    Object.hasOwn(current, key) && matchesCurrent(value, current[key])
+  ));
+}
+
+/**
+ * dnd5e 성장 창은 바뀌지 않은 flag까지 Actor 전체를 다시 저장한다.
+ * 자원값이 지금과 같으면 자원을 바꾸는 저장이 아니다.
+ */
+function resendsSameResources(
+  changes,
+  actor
+) {
+  const { flags, ...rest } = changes;
+  const { [FLAGS.ACTOR_RESOURCES]: sent, ...others } = flags?.[MODULE_ID] ?? {};
+  if ( sent === undefined ) return false;
+  const remaining = { ...rest, flags: { ...flags, [MODULE_ID]: others } };
+  if ( containsActorResourceChanges(remaining) ) return false;
+  return matchesCurrent(
+    sent,
+    actor?._source?.flags?.[MODULE_ID]?.[FLAGS.ACTOR_RESOURCES]
+  );
+}
+
 export function canUserChangeActorResources(
   user,
-  changes
+  changes,
+  actor
 ) {
-  return user?.isGM === true || !containsActorResourceChanges(changes);
+  return user?.isGM === true
+    || !containsActorResourceChanges(changes)
+    || resendsSameResources(changes, actor);
 }
 
 /** 플레이어(비 GM)가 소유한 PC면 읽기 전용 자원 현황을 연다. */

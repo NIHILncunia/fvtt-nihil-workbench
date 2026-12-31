@@ -133,7 +133,7 @@ export function registerResourceManager() {
 
   globalThis.Hooks.on("preUpdateActor", (actor, changes, options, userId) => {
     const user = globalThis.game?.users?.get(userId);
-    if ( canUserChangeActorResources(user, changes) ) return;
+    if ( canUserChangeActorResources(user, changes, actor) ) return;
     if ( userId === globalThis.game?.user?.id ) {
       globalThis.ui?.notifications?.warn("자원값은 GM만 변경할 수 있습니다.");
     }

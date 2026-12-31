@@ -153,6 +153,23 @@ test('players cannot change resource values or resource flags, but other workben
   assert.equal(canUserChangeActorResources({ isGM: false }, { name: '새 이름' }), true);
 });
 
+test('player saves that resend unchanged resources pass, real changes stay blocked', () => {
+  const player = { isGM: false };
+  const actor = createActor('a1', '알파', { x: { value: 3, max: 5 }, y: { value: 1 } });
+  const save = resources => ({
+    system: { attributes: { hp: { value: 12 } } },
+    flags: { [MODULE_ID]: { resources, contentKey: 'a' } },
+  });
+  assert.equal(canUserChangeActorResources(player, save({ x: { value: 3, max: 5 }, y: { value: 1 } }), actor), true);
+  assert.equal(canUserChangeActorResources(player, save({ x: { value: 4, max: 5 }, y: { value: 1 } }), actor), false);
+  assert.equal(canUserChangeActorResources(player, save({ x: { value: 3 }, z: { value: 1 } }), actor), false);
+  assert.equal(canUserChangeActorResources(player, save({ '-=x': null }), actor), false);
+  assert.equal(canUserChangeActorResources(player, { flags: { [MODULE_ID]: { '-=resources': null } } }, actor), false);
+  assert.equal(canUserChangeActorResources(player, { [`flags.${MODULE_ID}.resources.x.value`]: 3 }, actor), false);
+  const mixed = { ...save({ x: { value: 3, max: 5 } }), [`flags.${MODULE_ID}.resources.x.value`]: 9 };
+  assert.equal(canUserChangeActorResources(player, mixed, actor), false);
+});
+
 test('only non-GM owners of a character get the read-only viewer', () => {
   assert.equal(canUserViewActorResources({ isGM: false }, { type: 'character', isOwner: true }), true);
   assert.equal(canUserViewActorResources({ isGM: true }, { type: 'character', isOwner: true }), false);
